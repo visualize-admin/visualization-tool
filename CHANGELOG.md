@@ -34,6 +34,7 @@ You can also check the
     keyboard, groups expand by keyboard, and search results are announced
   - Small tables fit their rows, without needless scrollbars or a last row hidden
     behind the horizontal scrollbar
+  - Large tables no longer freeze the editor after every change
 
 ## 6.5.7 - 2026-11-10
 
