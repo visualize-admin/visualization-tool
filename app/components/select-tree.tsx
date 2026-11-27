@@ -43,6 +43,7 @@ import {
 import { Flex } from "@/components/flex";
 import { Label, selectSizeToTypography } from "@/components/form";
 import { LiveRegion } from "@/components/live-region";
+import { OverflowTooltip } from "@/components/overflow-tooltip";
 import { FIELD_VALUE_NONE } from "@/configurator/constants";
 import { HierarchyValue } from "@/domain/data";
 import { Icon } from "@/icons";
@@ -224,13 +225,7 @@ const TreeItemContent = forwardRef<
         <Typography
           variant={selectSizeToTypography[size]}
           component="span"
-          sx={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            display: "inline-block",
-            maxWidth: "100%",
-          }}
+          sx={{ display: "inline-block", maxWidth: "100%" }}
         >
           {label}
         </Typography>
@@ -626,6 +621,7 @@ export const SelectTree = ({
       "aria-labelledby": labelId,
       sx: {
         minWidth: minMenuWidth ?? 0,
+        maxWidth: "min(400px, calc(100% - 32px))",
         boxShadow: 3,
       },
     }),
@@ -663,6 +659,9 @@ export const SelectTree = ({
     }
   }, [open]);
 
+  const singleValueLabel =
+    !isMulti && value ? labelsByValue[value as string] : undefined;
+
   return (
     <div>
       {label && (
@@ -674,157 +673,165 @@ export const SelectTree = ({
         </Label>
       )}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Select
-          ref={inputRef}
-          id={triggerId}
-          name={triggerId}
-          labelId={labelId}
-          size={size}
-          disabled={disabled}
-          readOnly
-          displayEmpty
-          SelectDisplayProps={{
-            role: "button",
-            "aria-haspopup": "dialog",
-            "aria-expanded": isOpen,
-            "aria-controls": isOpen ? dialogId : undefined,
-            "aria-disabled": disabled || readOnly || undefined,
-            onKeyDown: handleKeyDown,
-          }}
-          value={
-            isMulti
-              ? (value as NodeId[]).length > 0
-                ? (value as NodeId[]).join(",")
-                : ""
-              : value
-                ? labelsByValue[value as string]
-                : undefined
-          }
-          onClick={handleOpen}
-          renderValue={() => {
-            if (isMulti && Array.isArray(value) && value.length > 0) {
-              return (
-                <Flex
-                  sx={{
-                    flexWrap: "nowrap",
-                    gap: 0.5,
-                    overflowX: "auto",
-                    maxWidth: "calc(100% - 32px)",
-                    py: 2,
-                  }}
-                >
-                  {value.map((nodeId) => (
-                    <Chip
-                      key={nodeId}
-                      label={
-                        <Box
-                          sx={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 0.5,
-                            py: 1,
-                            maxWidth: "100%",
-                            overflow: "hidden",
-                          }}
-                        >
-                          <Typography
-                            variant={selectSizeToTypography[size]}
-                            component="span"
+        <OverflowTooltip
+          arrow
+          title={singleValueLabel ?? ""}
+          overflowSelector=".MuiSelect-select .MuiTypography-root"
+          suppressed={isOpen}
+        >
+          <Select
+            ref={inputRef}
+            id={triggerId}
+            name={triggerId}
+            labelId={labelId}
+            size={size}
+            disabled={disabled}
+            readOnly
+            displayEmpty
+            SelectDisplayProps={{
+              role: "button",
+              "aria-haspopup": "dialog",
+              "aria-expanded": isOpen,
+              "aria-controls": isOpen ? dialogId : undefined,
+              "aria-disabled": disabled || readOnly || undefined,
+              onKeyDown: handleKeyDown,
+            }}
+            value={
+              isMulti
+                ? (value as NodeId[]).length > 0
+                  ? (value as NodeId[]).join(",")
+                  : ""
+                : singleValueLabel
+            }
+            onClick={handleOpen}
+            renderValue={() => {
+              if (isMulti && Array.isArray(value) && value.length > 0) {
+                return (
+                  <Flex
+                    sx={{
+                      flexWrap: "nowrap",
+                      gap: 0.5,
+                      overflowX: "auto",
+                      maxWidth: "calc(100% - 32px)",
+                      py: 2,
+                    }}
+                  >
+                    {value.map((nodeId) => (
+                      <Chip
+                        key={nodeId}
+                        label={
+                          <Box
                             sx={{
-                              lineHeight: 1,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 0.5,
+                              py: 1,
+                              maxWidth: "100%",
                               overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              minWidth: 0,
                             }}
                           >
-                            {labelsByValue[nodeId]}
-                          </Typography>
-                        </Box>
-                      }
-                      size="small"
-                      tabIndex={-1}
-                      deleteIcon={<Icon name="close" size={16} />}
-                      onDelete={(e) => {
-                        e.stopPropagation();
-
-                        if (readOnly) {
-                          return;
+                            <Typography
+                              variant={selectSizeToTypography[size]}
+                              component="span"
+                              sx={{
+                                lineHeight: 1,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                                minWidth: 0,
+                              }}
+                            >
+                              {labelsByValue[nodeId]}
+                            </Typography>
+                          </Box>
                         }
+                        size="small"
+                        tabIndex={-1}
+                        deleteIcon={<Icon name="close" size={16} />}
+                        onDelete={(e) => {
+                          e.stopPropagation();
 
-                        const newValues = value.filter((v) => v !== nodeId);
-                        onChange({ target: { value: newValues } });
-                      }}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                      }}
-                      sx={{
-                        maxWidth: "100% !important",
-                        height: "fit-content",
-                        mr: 0.5,
-                        px: 1,
-                        py: 0.25,
-                        backgroundColor: "#F0F4F7",
+                          if (readOnly) {
+                            return;
+                          }
 
-                        "&:hover": {
-                          backgroundColor: "cobalt.100",
-                        },
+                          const newValues = value.filter((v) => v !== nodeId);
+                          onChange({ target: { value: newValues } });
+                        }}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        sx={{
+                          maxWidth: "100% !important",
+                          height: "fit-content",
+                          mr: 0.5,
+                          px: 1,
+                          py: 0.25,
+                          backgroundColor: "#F0F4F7",
 
-                        "& .MuiChip-deleteIcon": {
-                          color: "text.primary",
-                          transition: "color 0.2s ease",
-                        },
-                      }}
-                    />
-                  ))}
-                </Flex>
-              );
-            }
-            if (isMulti && Array.isArray(value) && value.length === 0) {
+                          "&:hover": {
+                            backgroundColor: "cobalt.100",
+                          },
+
+                          "& .MuiChip-deleteIcon": {
+                            color: "text.primary",
+                            transition: "color 0.2s ease",
+                          },
+                        }}
+                      />
+                    ))}
+                  </Flex>
+                );
+              }
+              if (isMulti && Array.isArray(value) && value.length === 0) {
+                return (
+                  <Trans id="controls.dimensionvalue.select">
+                    Select filter
+                  </Trans>
+                );
+              }
+
               return (
-                <Trans id="controls.dimensionvalue.select">Select filter</Trans>
+                <Typography
+                  variant={selectSizeToTypography[size]}
+                  component="span"
+                  sx={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    display: "block",
+                  }}
+                >
+                  {singleValueLabel}
+                </Typography>
               );
-            }
-
-            return (
-              <Typography
-                variant={selectSizeToTypography[size]}
-                component="span"
-                sx={{
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  display: "block",
-                }}
-              >
-                {value ? labelsByValue[value as string] : undefined}
-              </Typography>
-            );
-          }}
-          sx={{
-            "& svg": {
-              // Force icon rotation, as the Select is read only to keep the styling,
-              // but allow of rendering custom tree menu.
-              transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-            },
-            ...(isMulti && {
-              "& .MuiSelect-select.MuiInputBase-input.MuiOutlinedInput-input": {
-                display: "flex",
-                alignItems: "center",
-                height: 40,
-                minHeight: 0,
-                padding: "0px 16px !important",
+            }}
+            sx={{
+              "& svg": {
+                // Force icon rotation, as the Select is read only to keep the styling,
+                // but allow of rendering custom tree menu.
+                transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
               },
+              ...(isMulti && {
+                "& .MuiSelect-select.MuiInputBase-input.MuiOutlinedInput-input":
+                  {
+                    display: "flex",
+                    alignItems: "center",
+                    height: 40,
+                    minHeight: 0,
+                    padding: "0px 16px !important",
+                  },
 
-              "&:hover": {
-                "& .MuiSelect-select": {
-                  backgroundColor: "transparent",
+                "&:hover": {
+                  "& .MuiSelect-select": {
+                    backgroundColor: "transparent",
+                  },
                 },
-              },
-            }),
-          }}
-        />
+              }),
+            }}
+          />
+        </OverflowTooltip>
         {sideControls}
       </Box>
       <Popover

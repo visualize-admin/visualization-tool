@@ -1,0 +1,191 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { OverflowTooltip } from "@/components/overflow-tooltip";
+
+const LONG_TEXT = "Eidg. Volksinitiative (Ausgearbeiteter Entwurf)";
+const CUT = { scrollWidth: 300, clientWidth: 200 };
+const FITS = { scrollWidth: 200, clientWidth: 200 };
+
+describe("OverflowTooltip", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("shows the full text on keyboard focus when it is cut", () => {
+    renderField({ size: CUT });
+    focusWithKeyboard();
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("shows nothing, not even a native title, when the text fits", () => {
+    renderField({ size: FITS });
+
+    expect(getWrapper().getAttribute("title")).toBeNull();
+
+    focusWithKeyboard();
+    hover();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("closes on Escape", () => {
+    renderField({ size: CUT });
+    focusWithKeyboard();
+    pressEscape();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("stays closed after Escape until the pointer comes back", () => {
+    renderField({ size: CUT });
+    focusWithKeyboard();
+    pressEscape();
+    hover();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    hover({ from: document.body });
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("stays closed after Escape until focus moves away", () => {
+    renderField({ size: CUT });
+    focusWithKeyboard();
+    pressEscape();
+    focusWithKeyboard();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    act(() => {
+      getField().blur();
+      vi.runAllTimers();
+    });
+    focusWithKeyboard();
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("calls the field's own pointer and focus handlers", () => {
+    const onMouseEnter = vi.fn();
+    const onBlur = vi.fn();
+    renderField({ size: CUT, onMouseEnter, onBlur });
+    focusWithKeyboard();
+    act(() => {
+      fireEvent.mouseEnter(getWrapper());
+      getField().blur();
+    });
+
+    expect(onMouseEnter).toHaveBeenCalledTimes(1);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes and stays closed while suppressed", () => {
+    const { rerender } = renderField({ size: CUT });
+    focusWithKeyboard();
+    rerender(<Field suppressed />);
+    hover();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("forgets an Escape dismissal once the field's menu was open", () => {
+    const { rerender } = renderField({ size: CUT });
+    focusWithKeyboard();
+    pressEscape();
+    rerender(<Field suppressed />);
+    rerender(<Field />);
+    hover();
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("keeps the field's own name and adds no description", () => {
+    renderField({ size: CUT });
+    focusWithKeyboard();
+
+    expect(screen.getByRole("button", { name: "Form" })).toBeTruthy();
+    expect(getWrapper().getAttribute("aria-describedby")).toBeNull();
+  });
+});
+
+const Field = ({
+  suppressed,
+  onMouseEnter,
+  onBlur,
+}: {
+  suppressed?: boolean;
+  onMouseEnter?: () => void;
+  onBlur?: () => void;
+}) => {
+  return (
+    <OverflowTooltip
+      title={LONG_TEXT}
+      overflowSelector="button"
+      suppressed={suppressed}
+    >
+      <div onMouseEnter={onMouseEnter} onBlur={onBlur}>
+        <button aria-label="Form">{LONG_TEXT}</button>
+      </div>
+    </OverflowTooltip>
+  );
+};
+
+const renderField = ({
+  size,
+  onMouseEnter,
+  onBlur,
+}: {
+  size: { scrollWidth: number; clientWidth: number };
+  onMouseEnter?: () => void;
+  onBlur?: () => void;
+}) => {
+  const result = render(<Field onMouseEnter={onMouseEnter} onBlur={onBlur} />);
+  Object.defineProperties(getField(), {
+    scrollWidth: { value: size.scrollWidth },
+    clientWidth: { value: size.clientWidth },
+  });
+
+  return result;
+};
+
+const getField = () => screen.getByRole("button", { name: "Form" });
+
+const getWrapper = () => getField().parentElement!;
+
+const focusWithKeyboard = () => {
+  act(() => {
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    getField().focus();
+    vi.runAllTimers();
+  });
+};
+
+const hover = ({ from = getWrapper() }: { from?: Element } = {}) => {
+  act(() => {
+    fireEvent.mouseOver(getField(), { relatedTarget: from });
+    vi.runAllTimers();
+  });
+};
+
+const pressEscape = () => {
+  act(() => {
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  });
+  act(() => {
+    vi.runAllTimers();
+  });
+};
