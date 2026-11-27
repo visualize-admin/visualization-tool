@@ -72,10 +72,6 @@ export const TransitionPopper = ({
 
 const modifiers: NonNullable<PopperProps["modifiers"]> = [
   {
-    name: "flip",
-    enabled: false,
-  },
-  {
     name: "preventOverflow",
     enabled: true,
     options: {

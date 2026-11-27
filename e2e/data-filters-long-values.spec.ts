@@ -60,6 +60,31 @@ test("interactive filters show long values in full", async ({
   await expect(page.getByRole("tooltip", { includeHidden: true })).toBeHidden();
 });
 
+test("a multi select with many options stays usable on a narrow screen", async ({
+  page,
+  actions,
+}) => {
+  test.setTimeout(240_000);
+  await openPopularInitiativesTable({ page, actions });
+  await showDataFilters({ page, filterType: "multi", names: ["titel"] });
+  await page.setViewportSize({ width: 320, height: 640 });
+
+  const select = getDataFilters(page).getByRole("combobox", { name: "Title" });
+  await waitUntilEnabled(select);
+  await select.scrollIntoViewIfNeeded();
+
+  await select.click();
+  const option = page.getByRole("option").nth(1);
+  await option.click();
+
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  const field = (await select.boundingBox())!;
+  const list = (await page.getByRole("listbox").boundingBox())!;
+  expect(
+    list.y + list.height <= field.y || list.y >= field.y + field.height
+  ).toBe(true);
+});
+
 const openPopularInitiativesTable = async ({
   page,
   actions,
