@@ -28,8 +28,9 @@ import orderBy from "lodash/orderBy";
 import sortBy from "lodash/sortBy";
 import { useRouter } from "next/router";
 import {
+  forwardRef,
+  HTMLAttributes,
   type MouseEvent,
-  ReactNode,
   Ref,
   RefObject,
   useEffect,
@@ -230,13 +231,10 @@ const animationProps: Transition = {
   },
 };
 
-export const OpenMetadataPanelWrapper = ({
-  children,
-  component,
-}: {
-  children: ReactNode;
-  component?: Component;
-}) => {
+export const OpenMetadataPanelWrapper = forwardRef<
+  HTMLDivElement & HTMLButtonElement,
+  HTMLAttributes<HTMLElement> & { component?: Component }
+>(({ children, component, ...props }, ref) => {
   const { embedParams } = useEmbedQueryParams();
   const classes = useOtherStyles();
   const { openComponent, setOpen, setActiveSection } =
@@ -252,9 +250,13 @@ export const OpenMetadataPanelWrapper = ({
   });
 
   return embedParams.removeLabelsInteractivity ? (
-    <div className={classes.openComponentNonInteractive}>{children}</div>
+    <div {...props} ref={ref} className={classes.openComponentNonInteractive}>
+      {children}
+    </div>
   ) : (
     <Button
+      {...props}
+      ref={ref}
       className={classes.openComponentInteractive}
       variant="text"
       size="sm"
@@ -264,7 +266,7 @@ export const OpenMetadataPanelWrapper = ({
       {children}
     </Button>
   );
-};
+});
 
 export const MetadataPanel = ({
   chartConfig,

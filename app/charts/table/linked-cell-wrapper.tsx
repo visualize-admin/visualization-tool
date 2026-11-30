@@ -57,15 +57,12 @@ export const LinkedCellWrapper = ({
 }) => {
   const classes = useStyles();
   const locale = useLocale();
-  const isLinkedColumn =
-    links.enabled &&
-    links.baseUrl[locale].trim() !== "" &&
-    links.componentId.trim() !== "" &&
-    links.targetComponentId.trim() !== "" &&
-    getSlugifiedId(links.targetComponentId) === columnMeta.slugifiedId;
   const href = getLinkHref(cell, links.baseUrl[locale], links.componentId);
 
-  if (!isLinkedColumn || !href) {
+  if (
+    !isLinkedColumn({ links, locale, slugifiedId: columnMeta.slugifiedId }) ||
+    !href
+  ) {
     return <>{children}</>;
   }
 
@@ -80,5 +77,23 @@ export const LinkedCellWrapper = ({
       {children}
       <Icon name="legacyLinkExternal" size={16} />
     </Link>
+  );
+};
+
+export const isLinkedColumn = ({
+  links,
+  locale,
+  slugifiedId,
+}: {
+  links: TableLinks;
+  locale: keyof TableLinks["baseUrl"];
+  slugifiedId: string;
+}) => {
+  return (
+    links.enabled &&
+    links.baseUrl[locale].trim() !== "" &&
+    links.componentId.trim() !== "" &&
+    links.targetComponentId.trim() !== "" &&
+    getSlugifiedId(links.targetComponentId) === slugifiedId
   );
 };

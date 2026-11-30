@@ -350,6 +350,10 @@ msgstr "Es werden mindestens zwei Masszahlen mit unterschiedlichen Einheiten ben
 msgid "controls.chart.disabled.same-unit"
 msgstr "Es sind mindestens zwei numerische Masse mit der gleichen Einheit erforderlich."
 
+#: app/configurator/table/table-column-width-options.tsx
+msgid "controls.table.column.width.auto"
+msgstr "Auto"
+
 #: app/configurator/components/chart-options-selector/sorting-field.tsx
 msgid "controls.sorting.byAuto"
 msgstr "Auto"
@@ -568,6 +572,10 @@ msgstr "Spaltenstil"
 #: app/configurator/table/table-chart-options.tsx
 msgid "controls.select.columnStyle"
 msgstr "Spaltenstil"
+
+#: app/configurator/table/table-column-width-options.tsx
+msgid "controls.table.column.width"
+msgstr "Spaltenbreite"
 
 #: app/configurator/components/field-i18n.ts
 msgid "controls.chart.type.comboLineColumn"
@@ -2456,6 +2464,10 @@ msgstr "WMTS WMS URL"
 #: app/charts/map/wms-wmts-provider-info.tsx
 msgid "provider-info.working-layers"
 msgstr "Funktionierende Layer"
+
+#: app/configurator/table/table-column-width-options.tsx
+msgid "controls.table.column.wrap-text"
+msgstr "Langen Text umbrechen"
 
 #: app/configurator/components/ui-helpers.ts
 msgid "time-units.Year"

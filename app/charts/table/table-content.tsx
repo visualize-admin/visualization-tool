@@ -5,9 +5,9 @@ import clsx from "clsx";
 import { createContext, ReactNode, useContext, useMemo } from "react";
 import { HeaderGroup } from "react-table";
 
+import { TextOverflow } from "@/charts/table/column-widths";
 import { SORTING_ARROW_WIDTH } from "@/charts/table/constants";
 import { ColumnMeta } from "@/charts/table/table-state";
-import { columnCanBeWidthLimited } from "@/charts/table/width-limit";
 import { Flex } from "@/components/flex";
 import { OpenMetadataPanelWrapper } from "@/components/metadata-panel";
 import {
@@ -28,7 +28,7 @@ type TableContentProps = {
   tableColumnsMeta: Record<string, ColumnMeta>;
   customSortCount: number;
   totalColumnsWidth: number;
-  shouldApplyWidthLimits: boolean;
+  textOverflows: Record<string, TextOverflow>;
   tableAriaProps: TableAriaProps;
   header: { height: number; ref: (element: HTMLDivElement | null) => void };
 };
@@ -42,7 +42,7 @@ export const TableContentProvider = ({
   tableColumnsMeta,
   customSortCount,
   totalColumnsWidth,
-  shouldApplyWidthLimits,
+  textOverflows,
   tableAriaProps,
   header,
   children,
@@ -53,7 +53,7 @@ export const TableContentProvider = ({
       tableColumnsMeta,
       customSortCount,
       totalColumnsWidth,
-      shouldApplyWidthLimits,
+      textOverflows,
       tableAriaProps,
       header,
     };
@@ -62,7 +62,7 @@ export const TableContentProvider = ({
     tableColumnsMeta,
     customSortCount,
     totalColumnsWidth,
-    shouldApplyWidthLimits,
+    textOverflows,
     tableAriaProps,
     header,
   ]);
@@ -97,6 +97,7 @@ const useStyles = makeStyles((theme: Theme) => ({
     backgroundColor: theme.palette.background.paper,
     color: theme.palette.grey[700],
     minHeight: SORTING_ARROW_WIDTH,
+    flexShrink: 0,
     alignItems: "center",
     justifyContent: "flex-start",
     whiteSpace: "nowrap",
@@ -113,7 +114,7 @@ export const TableContent = ({ children }: { children: ReactNode }) => {
     tableColumnsMeta,
     customSortCount,
     totalColumnsWidth,
-    shouldApplyWidthLimits,
+    textOverflows,
     header,
   } = useTableContent();
 
@@ -130,13 +131,12 @@ export const TableContent = ({ children }: { children: ReactNode }) => {
             // eslint-disable-next-line react/jsx-key
             <Box {...headerGroup.getHeaderGroupProps()} aria-rowindex={1}>
               {headerGroup.headers.map((column) => {
-                const { type, dim, columnComponentType } =
+                const { dim, columnComponentType } =
                   tableColumnsMeta[column.id];
                 // We assume that the customSortCount items are at the beginning of the sorted array, so any item with a lower index must be a custom sorted one
                 const isCustomSorted =
                   column.isSorted && column.sortedIndex < customSortCount;
-                const hasWidthLimit =
-                  shouldApplyWidthLimits && columnCanBeWidthLimited(type);
+                const hasWidthLimit = textOverflows[column.id] !== "visible";
                 const headerText = `${column.Header}`;
                 const { onClick: toggleSort } = column.getSortByToggleProps();
 
@@ -162,9 +162,13 @@ export const TableContent = ({ children }: { children: ReactNode }) => {
                         ...(hasWidthLimit && { minWidth: 0 }),
                       }}
                     >
-                      <OpenMetadataPanelWrapper component={dim}>
-                        {hasWidthLimit ? (
-                          <OverflowTooltip arrow title={headerText}>
+                      {hasWidthLimit ? (
+                        <OverflowTooltip
+                          arrow
+                          title={headerText}
+                          overflowSelector=".MuiTypography-root"
+                        >
+                          <OpenMetadataPanelWrapper component={dim}>
                             <Typography
                               component="span"
                               variant="inherit"
@@ -177,16 +181,18 @@ export const TableContent = ({ children }: { children: ReactNode }) => {
                             >
                               {column.render("Header")}
                             </Typography>
-                          </OverflowTooltip>
-                        ) : (
+                          </OpenMetadataPanelWrapper>
+                        </OverflowTooltip>
+                      ) : (
+                        <OpenMetadataPanelWrapper component={dim}>
                           <Box
                             component="span"
                             sx={{ fontWeight: "bold", lineHeight: 1.5 }}
                           >
                             {column.render("Header")}
                           </Box>
-                        )}
-                      </OpenMetadataPanelWrapper>
+                        </OpenMetadataPanelWrapper>
+                      )}
                     </Box>
                     {column.canSort ? (
                       <TableSortLabel

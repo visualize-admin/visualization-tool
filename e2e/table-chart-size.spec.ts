@@ -1,6 +1,7 @@
 import { Locator, Page } from "@playwright/test";
 
 import { loadChartInLocalStorage } from "./charts-utils";
+import { addClassicScrollbars } from "./classic-scrollbars";
 import { setup } from "./common";
 import forestFire from "./fixtures/forest-fire-danger-chart-config.json";
 
@@ -10,9 +11,6 @@ const CANTON =
   "https://environment.ld.admin.ch/foen/gefahren-waldbrand-warnung/canton";
 // Ticino has three warning regions, so the table has three rows.
 const TICINO = "https://ld.admin.ch/canton/21";
-// Scrollbars that take up space, as on Windows, instead of macOS overlay scrollbars.
-const CLASSIC_SCROLLBARS =
-  "::-webkit-scrollbar { width: 15px; height: 15px; } ::-webkit-scrollbar-thumb { background: #888; }";
 
 // Headless Chromium hides all scrollbars by default.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -121,13 +119,7 @@ const openTable = async ({
     chartConfig.fields[groupBy].isGroup = true;
   }
 
-  await page.addInitScript((css) => {
-    document.addEventListener("DOMContentLoaded", () => {
-      const style = document.createElement("style");
-      style.textContent = css;
-      document.head.append(style);
-    });
-  }, CLASSIC_SCROLLBARS);
+  await addClassicScrollbars(page);
   await loadChartInLocalStorage(page, key, config);
   await page.goto(`/en/create/${key}`);
   await page.waitForSelector('[data-chart-loaded="true"]', {

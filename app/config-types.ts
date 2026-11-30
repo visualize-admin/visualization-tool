@@ -817,7 +817,11 @@ const TableColumn = t.intersection([
     isHidden: t.boolean,
     columnStyle: ColumnStyle,
   }),
-  t.partial({ useAbbreviations: t.boolean }),
+  t.partial({
+    useAbbreviations: t.boolean,
+    widthPercent: t.number,
+    wrapText: t.boolean,
+  }),
 ]);
 export type TableColumn = t.TypeOf<typeof TableColumn>;
 

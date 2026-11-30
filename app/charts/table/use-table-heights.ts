@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from "react";
 
 export const readHeight = (element: HTMLElement) => element.offsetHeight;
 
+export const readClientWidth = (element: HTMLElement) => element.clientWidth;
+
 export const readHorizontalScrollbarHeight = (element: HTMLElement) =>
   element.offsetHeight - element.clientHeight;
 
-/** Keeps a measured height up to date while the element resizes. `read` must be stable. */
-export const useObservedHeight = ({
+/** Keeps a measured size up to date while the element resizes. `read` must be stable. */
+export const useObservedSize = ({
   element,
   read,
   initial,
@@ -16,7 +18,7 @@ export const useObservedHeight = ({
   read: (element: HTMLElement) => number;
   initial: number;
 }) => {
-  const [height, setHeight] = useState(initial);
+  const [size, setSize] = useState(initial);
 
   useEffect(() => {
     if (!element) {
@@ -24,7 +26,7 @@ export const useObservedHeight = ({
     }
 
     const update = () => {
-      setHeight(read(element));
+      setSize(read(element));
     };
 
     update();
@@ -36,7 +38,7 @@ export const useObservedHeight = ({
     };
   }, [element, read]);
 
-  return height;
+  return size;
 };
 
 /** While searching, keeps at least the height from before the search, so content below doesn't move with every keystroke. */

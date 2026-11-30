@@ -1,4 +1,4 @@
-import { Box, Theme, Typography } from "@mui/material";
+import { Box, Theme } from "@mui/material";
 import { makeStyles } from "@mui/styles";
 import { hcl } from "d3-color";
 import { ScaleLinear } from "d3-scale";
@@ -9,11 +9,9 @@ import { BAR_CELL_PADDING } from "@/charts/table/constants";
 import { LinkedCellWrapper } from "@/charts/table/linked-cell-wrapper";
 import { ColumnMeta, TableChartState } from "@/charts/table/table-state";
 import { Tag } from "@/charts/table/tag";
+import { TextCellContent } from "@/charts/table/text-cell-content";
 import { Flex } from "@/components/flex";
-import {
-  HIDE_NATIVE_TRUNCATION_TOOLTIP,
-  OverflowTooltip,
-} from "@/components/overflow-tooltip";
+import { OverflowTooltip } from "@/components/overflow-tooltip";
 import { Observation } from "@/domain/data";
 
 const useStyles = makeStyles((theme: Theme) => ({
@@ -51,10 +49,12 @@ export const CellDesktop = ({
   cell,
   columnMeta,
   isRowHeader,
+  lineClamp,
 }: {
   cell: Cell<Observation>;
   columnMeta: ColumnMeta;
   isRowHeader: boolean;
+  lineClamp: number;
 }) => {
   const {
     columnComponentType,
@@ -67,7 +67,7 @@ export const CellDesktop = ({
     barShowBackground,
   } = columnMeta;
   const classes = useStyles();
-  const { links, shouldApplyWidthLimits } = useChartState() as TableChartState;
+  const { links, textOverflows } = useChartState() as TableChartState;
   const cellProps = {
     ...cell.getCellProps(),
     role: isRowHeader ? "rowheader" : "cell",
@@ -76,6 +76,7 @@ export const CellDesktop = ({
   switch (columnMeta.type) {
     case "text":
       const textContent = columnMeta.formatter(cell);
+      const textOverflow = textOverflows[columnMeta.slugifiedId];
 
       return (
         <Flex
@@ -93,36 +94,33 @@ export const CellDesktop = ({
           }}
         >
           <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
-            {shouldApplyWidthLimits ? (
-              <OverflowTooltip arrow title={textContent}>
-                <Typography
-                  component="span"
-                  variant="inherit"
-                  noWrap
-                  sx={{ lineHeight: 1.5, ...HIDE_NATIVE_TRUNCATION_TOOLTIP }}
-                >
-                  {textContent}
-                </Typography>
-              </OverflowTooltip>
-            ) : (
-              <Box component="span" sx={{ lineHeight: 1.5 }}>
-                {textContent}
-              </Box>
-            )}
+            <TextCellContent
+              text={textContent}
+              textOverflow={textOverflow}
+              lineClamp={lineClamp}
+            />
           </LinkedCellWrapper>
         </Flex>
       );
     case "category":
       const { colorScale: cColorScale } = columnMeta;
+      const categoryText = columnMeta.formatter(cell);
+      const categoryOverflow = textOverflows[columnMeta.slugifiedId];
       return (
         <Flex
           {...cellProps}
           sx={{ alignItems: "center", fontWeight: textStyle, pl: 1, pr: 3 }}
         >
           <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
-            <Tag tagColor={cColorScale(cell.value)}>
-              {columnMeta.formatter(cell)}
-            </Tag>
+            {categoryOverflow === "visible" ? (
+              <Tag tagColor={cColorScale(cell.value)}>{categoryText}</Tag>
+            ) : (
+              <OverflowTooltip arrow title={categoryText}>
+                <Tag tagColor={cColorScale(cell.value)} noWrap>
+                  {categoryText}
+                </Tag>
+              </OverflowTooltip>
+            )}
           </LinkedCellWrapper>
         </Flex>
       );

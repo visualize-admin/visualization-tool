@@ -11,7 +11,7 @@ import {
 } from "d3-scale";
 import mapKeys from "lodash/mapKeys";
 import mapValues from "lodash/mapValues";
-import { PropsWithChildren, useMemo } from "react";
+import { PropsWithChildren, useMemo, useState } from "react";
 import { Cell, Column } from "react-table";
 
 import {
@@ -34,14 +34,19 @@ import {
   makeColumnSortType,
 } from "@/charts/table/column-helpers";
 import { useColumnStats } from "@/charts/table/column-stats";
-import { LIMITED_COLUMN_WIDTH, TABLE_HEIGHT } from "@/charts/table/constants";
+import {
+  columnCanBeWidthLimited,
+  columnCanWrapText,
+  getColumnWidths,
+  TextOverflow,
+} from "@/charts/table/column-widths";
+import { FOCUS_RING_ROOM, TABLE_HEIGHT } from "@/charts/table/constants";
 import { getNaturalColumnWidth } from "@/charts/table/natural-column-width";
 import {
   TableStateVariables,
   useTableStateData,
   useTableStateVariables,
 } from "@/charts/table/table-state-props";
-import { columnCanBeWidthLimited } from "@/charts/table/width-limit";
 import {
   ColumnStyleCategory,
   ColumnStyleHeatmap,
@@ -68,7 +73,7 @@ type MKColumnMeta<T> = {
   slugifiedId: string;
   description?: string;
   columnComponentType: ComponentType;
-  formatter: (cell: Cell<Observation, any>) => string;
+  formatter: (cell: Pick<Cell<Observation>, "value">) => string;
   textStyle?: string;
   textColor?: string;
   columnColor?: string;
@@ -126,7 +131,8 @@ export type TableChartState = CommonChartState &
     groupingIds: string[];
     hiddenIds: string[];
     sortingIds: { id: string; desc: boolean }[];
-    shouldApplyWidthLimits: boolean;
+    textOverflows: Record<string, TextOverflow>;
+    setMeasuredTableWidth: (width: number) => void;
     links: TableLinks;
   };
 
@@ -171,6 +177,8 @@ const useTableState = (
     left: 10,
   };
   const chartWidth = width - margins.left - margins.right;
+  const [measuredTableWidth, setMeasuredTableWidth] = useState(0);
+
   // The table sizes itself to its rows, see `Table`.
   const chartHeight = TABLE_HEIGHT;
 
@@ -239,6 +247,11 @@ const useTableState = (
     );
   }, [allComponents, chartData, formatNumber]);
 
+  const hasPercentColumns = orderedTableColumns.some((c) => c.widthPercent);
+  const percentBaseWidth = hasPercentColumns
+    ? measuredTableWidth || width - 2 * FOCUS_RING_ROOM
+    : 0;
+
   const tableColumnsData = useMemo(() => {
     const columnData = orderedTableColumns.map((c) => {
       const headerComponent = allComponents.find((d) => d.id === c.componentId);
@@ -247,64 +260,60 @@ const useTableState = (
         throw Error(`No dimension <${c.componentId}> in cube!`);
       }
 
-      const sortType = makeColumnSortType({
-        component: headerComponent,
-        useAbbreviations: usesAbbreviations({
-          column: c,
-          component: headerComponent,
-        }),
-      });
+      const columnStyleType = fields[c.componentId].columnStyle.type;
 
       return {
         c,
-        headerComponent,
         headerLabel: getLabelWithUnit(headerComponent),
-        sortType,
+        sortType: makeColumnSortType({
+          component: headerComponent,
+          useAbbreviations: usesAbbreviations({
+            column: c,
+            component: headerComponent,
+          }),
+        }),
         naturalWidth: naturalColumnWidths[c.componentId],
-        canBeWidthLimited: columnCanBeWidthLimited(
-          fields[c.componentId].columnStyle.type
-        ),
+        canBeWidthLimited: columnCanBeWidthLimited(columnStyleType),
+        widthPercent: c.widthPercent,
+        wrapText: columnCanWrapText(columnStyleType) && !!c.wrapText,
       };
     });
+    const columnWidths = getColumnWidths({
+      columns: columnData,
+      chartWidth,
+      tableWidth: percentBaseWidth,
+      limitColumnWidths: settings.limitColumnWidths,
+    });
 
-    const totalNaturalWidth = columnData.reduce(
-      (sum, col) => sum + col.naturalWidth,
-      0
-    );
-
-    const shouldApplyLimits =
-      settings.limitColumnWidths && totalNaturalWidth > chartWidth;
-
-    const columns = columnData.map(
-      ({ c, headerLabel, sortType, naturalWidth, canBeWidthLimited }) => {
-        const width =
-          shouldApplyLimits && canBeWidthLimited
-            ? Math.min(naturalWidth, LIMITED_COLUMN_WIDTH)
-            : naturalWidth;
-
-        return {
-          Header: headerLabel,
-          // Slugify accessor to avoid id's "." to be parsed as JS object notation.
-          accessor: getSlugifiedId(c.componentId),
-          width,
-          sortType,
-        };
-      }
-    );
-
-    return { columns, shouldApplyLimits };
+    return {
+      columns: columnData.map(({ c, headerLabel, sortType }, i) => ({
+        Header: headerLabel,
+        // Slugify accessor to avoid id's "." to be parsed as JS object notation.
+        accessor: getSlugifiedId(c.componentId),
+        width: columnWidths[i].width,
+        disableResizing: !!columnWidths[i].isFixed,
+        sortType,
+      })),
+      textOverflows: Object.fromEntries(
+        columnData.map(({ c }, i) => [
+          getSlugifiedId(c.componentId),
+          columnWidths[i].textOverflow,
+        ])
+      ),
+    };
   }, [
     allComponents,
     orderedTableColumns,
     naturalColumnWidths,
     fields,
     chartWidth,
+    percentBaseWidth,
     settings.limitColumnWidths,
   ]);
 
   // Columns used by react-table
   const tableColumns = tableColumnsData.columns;
-  const shouldApplyWidthLimits = tableColumnsData.shouldApplyLimits;
+  const textOverflows = tableColumnsData.textOverflows;
 
   // Groupings used by react-table
   const groupingIds = useMemo(
@@ -363,7 +372,8 @@ const useTableState = (
         const columnStyleType = columnStyle.type;
         const columnComponentType = columnMeta.componentType;
         const formatter = formatters[id];
-        const cellFormatter = (x: Cell<Observation>) => formatter(x.value);
+        const cellFormatter = (x: Pick<Cell<Observation>, "value">) =>
+          formatter(x.value);
         const common = {
           dim: allColumnsById[id],
           id,
@@ -445,7 +455,8 @@ const useTableState = (
     groupingIds,
     hiddenIds,
     sortingIds,
-    shouldApplyWidthLimits,
+    textOverflows,
+    setMeasuredTableWidth,
     xScaleTimeRange,
     links,
     ...variables,
