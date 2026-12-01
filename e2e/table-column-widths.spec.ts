@@ -23,9 +23,9 @@ test.describe("Table column widths", () => {
     const cell = await findCutOffCell(table);
     await cell.hover();
 
-    await expect(page.getByRole("tooltip")).toHaveText(
-      (await cell.textContent()) ?? ""
-    );
+    await expect(page.getByRole("tooltip")).toHaveText([
+      (await cell.textContent()) ?? "",
+    ]);
   });
 
   for (const viewportWidth of [1280, 1920]) {
@@ -67,22 +67,73 @@ test.describe("Table column widths", () => {
     expect(await getMisalignedHeaders(table)).toEqual([]);
   });
 
-  test("a cut-off header shows its full name on keyboard focus", async ({
+  test("a focused cell keeps focus when a resize lets its column fit", async ({
     page,
   }) => {
-    const table = await openRegionColumn({ page, key: "table-width-header" });
+    const config = structuredClone(forestFire);
+    Object.assign(config.chartConfig.fields[REGION], { widthPercent: 15 });
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await loadChartInLocalStorage(page, "table-width-resize", config);
+    await page.goto("/en/create/table-width-resize");
+    await page.waitForSelector('[data-chart-loaded="true"]', {
+      timeout: 60_000,
+    });
+    const table = page.getByRole("grid", { name: "Table" });
+    await page.getByRole("textbox", { name: "Search table" }).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("ArrowDown");
+    const cell = table.getByRole("rowheader").first();
+    await expect(cell.locator("[data-cell-text]")).toHaveCount(1);
+    await expect(cell).toBeFocused();
+
+    await page.setViewportSize({ width: 2560, height: 900 });
+
+    await expect(cell.locator("[data-cell-text]")).toHaveCount(0);
+    await expect(cell).toBeFocused();
+  });
+
+  test("a cut-off header label without a metadata link shows its full name", async ({
+    page,
+  }) => {
+    const config = structuredClone(forestFire);
+    Object.assign(config.chartConfig.fields[REGION], { widthPercent: 8 });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await loadChartInLocalStorage(page, "table-width-static-label", config);
+    await page.goto(
+      "/en/create/table-width-static-label?removeLabelsInteractivity=true"
+    );
+    await page.waitForSelector('[data-chart-loaded="true"]', {
+      timeout: 60_000,
+    });
+    const header = page
+      .getByRole("grid", { name: "Table" })
+      .getByRole("columnheader", { name: "Warning region" });
+
+    await header.hover();
+
+    await expect(page.getByRole("tooltip")).toHaveText("Warning region");
+  });
+
+  test("a cut-off header and cell show their full text on keyboard focus", async ({
+    page,
+  }) => {
+    const table = await openRegionColumn({ page, key: "table-width-keyboard" });
     await selectWidth({ page, width: "10%" });
     await page.keyboard.press("Escape");
 
-    const header = table.getByRole("button", {
-      name: "Warning region",
-      exact: true,
-    });
-    await header.focus();
-    await page.keyboard.press("Shift+Tab");
+    await page.getByRole("textbox", { name: "Search table" }).focus();
     await page.keyboard.press("Tab");
-
+    await expect(
+      table.getByRole("columnheader", { name: "Warning region" })
+    ).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveText("Warning region");
+
+    await page.keyboard.press("ArrowDown");
+    const cell = table.getByRole("rowheader").first();
+    await expect(cell).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveText([
+      (await cell.textContent()) ?? "",
+    ]);
   });
 });
 
@@ -109,7 +160,7 @@ const openRegionColumn = async ({
   });
   await page.getByRole("tab", { name: "Warning region" }).click();
 
-  return page.getByRole("table", { name: "Table", includeHidden: true });
+  return page.getByRole("grid", { name: "Table", includeHidden: true });
 };
 
 const selectWidth = async ({ page, width }: { page: Page; width: string }) => {

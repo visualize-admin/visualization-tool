@@ -12,7 +12,7 @@ test("a table column can show abbreviations instead of labels", async ({
   await page.waitForSelector('[data-chart-loaded="true"]', {
     timeout: 60_000,
   });
-  const table = page.getByRole("table", { name: "Table", includeHidden: true });
+  const table = page.getByRole("grid", { name: "Table", includeHidden: true });
   const cantonCell = (name: string) =>
     table.getByText(name, { exact: true }).first();
   await expect(cantonCell("Aargau")).toBeVisible();

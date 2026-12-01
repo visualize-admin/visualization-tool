@@ -2,10 +2,7 @@ import { Box, Typography } from "@mui/material";
 
 import { TextOverflow } from "@/charts/table/column-widths";
 import { WRAPPED_LINE_HEIGHT } from "@/charts/table/wrapped-rows";
-import {
-  HIDE_NATIVE_TRUNCATION_TOOLTIP,
-  OverflowTooltip,
-} from "@/components/overflow-tooltip";
+import { HIDE_NATIVE_TRUNCATION_TOOLTIP } from "@/components/overflow-tooltip";
 
 export const TextCellContent = ({
   text,
@@ -25,38 +22,36 @@ export const TextCellContent = ({
       );
     case "truncate":
       return (
-        <OverflowTooltip arrow title={text}>
-          <Typography
-            component="span"
-            variant="inherit"
-            noWrap
-            sx={{
-              ...OVERFLOWING_TEXT_SX,
-              ...HIDE_NATIVE_TRUNCATION_TOOLTIP,
-            }}
-          >
-            {text}
-          </Typography>
-        </OverflowTooltip>
+        <Typography
+          component="span"
+          variant="inherit"
+          noWrap
+          data-cell-text
+          sx={{
+            ...OVERFLOWING_TEXT_SX,
+            ...HIDE_NATIVE_TRUNCATION_TOOLTIP,
+          }}
+        >
+          {text}
+        </Typography>
       );
     case "wrap":
       return (
-        <OverflowTooltip arrow title={text}>
-          <Typography
-            component="span"
-            variant="inherit"
-            sx={{
-              ...OVERFLOWING_TEXT_SX,
-              display: "-webkit-box",
-              overflow: "hidden",
-              overflowWrap: "anywhere",
-              WebkitBoxOrient: "vertical",
-              WebkitLineClamp: lineClamp,
-            }}
-          >
-            {text}
-          </Typography>
-        </OverflowTooltip>
+        <Typography
+          component="span"
+          variant="inherit"
+          data-cell-text
+          sx={{
+            ...OVERFLOWING_TEXT_SX,
+            display: "-webkit-box",
+            overflow: "hidden",
+            overflowWrap: "anywhere",
+            WebkitBoxOrient: "vertical",
+            WebkitLineClamp: lineClamp,
+          }}
+        >
+          {text}
+        </Typography>
       );
     default:
       const _exhaustiveCheck: never = textOverflow;
