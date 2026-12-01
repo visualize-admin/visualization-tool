@@ -1,4 +1,6 @@
+import { getContrastRatio } from "@mui/material";
 import { CSSObject } from "@mui/material/styles";
+import { color } from "d3-color";
 import { AriaRole } from "react";
 
 import { FOCUS_OUTLINE_COLOR_VAR } from "@/federal-ci/components/common";
@@ -17,6 +19,9 @@ type KnownAriaRole<Role = AriaRole> = Role extends string
 
 const INSET_FOCUS_ROLES = [
   "tab",
+  "columnheader",
+  "gridcell",
+  "rowheader",
   "menuitem",
   "menuitemcheckbox",
   "menuitemradio",
@@ -71,3 +76,22 @@ export const FOCUS_OUTLINE_INSET = {
   ...FOCUS_OUTLINE,
   outlineOffset: -2,
 } satisfies CSSObject;
+
+export const getFocusOutlineOnFill = ({
+  fill,
+  fallback,
+}: {
+  fill: string;
+  fallback: string;
+}): CSSObject => {
+  const fillColor = color(fill);
+  const fallbackColor = color(fallback);
+
+  if (!fillColor || !fallbackColor) {
+    return {};
+  }
+
+  return getContrastRatio(FOCUS_OUTLINE_COLOR, fillColor.formatRgb()) < 3
+    ? { [FOCUS_OUTLINE_COLOR_VAR]: fallbackColor.formatRgb() }
+    : {};
+};

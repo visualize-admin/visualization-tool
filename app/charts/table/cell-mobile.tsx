@@ -4,7 +4,10 @@ import { Cell } from "react-table";
 
 import { useChartState } from "@/charts/shared/chart-state";
 import { getBarLeftOffset, getBarWidth } from "@/charts/table/cell-desktop";
-import { LinkedCellWrapper } from "@/charts/table/linked-cell-wrapper";
+import {
+  LinkedCellWrapper,
+  useCellHref,
+} from "@/charts/table/linked-cell-wrapper";
 import { ColumnMeta, TableChartState } from "@/charts/table/table-state";
 import { Tag } from "@/charts/table/tag";
 import { Flex } from "@/components/flex";
@@ -21,6 +24,7 @@ export const DDContent = ({
   const chartState = useChartState() as TableChartState;
   const { bounds, links } = chartState;
   const { chartWidth } = bounds;
+  const href = useCellHref({ cell, columnMeta, links });
 
   const formatNumber = useFormatNumber();
 
@@ -45,7 +49,7 @@ export const DDContent = ({
             fontWeight: textStyle,
           }}
         >
-          <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
+          <LinkedCellWrapper href={href}>
             {columnComponentType === "NumericalMeasure"
               ? formatNumber(cell.value)
               : cell.render("Cell")}
@@ -56,7 +60,7 @@ export const DDContent = ({
     case "category": {
       const { colorScale } = columnMeta;
       return (
-        <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
+        <LinkedCellWrapper href={href}>
           <Tag tagColor={colorScale(cell.value)} small>
             {cell.render("Cell")}
           </Tag>
@@ -67,7 +71,7 @@ export const DDContent = ({
       const { colorScale } = columnMeta;
       const isNull = cell.value === null;
       return (
-        <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
+        <LinkedCellWrapper href={href}>
           <Box
             sx={{
               width: "fit-content",
@@ -92,7 +96,7 @@ export const DDContent = ({
       // Reset width scale range based on current viewport
       widthScale.range([0, chartWidth / 2]);
       return (
-        <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
+        <LinkedCellWrapper href={href}>
           <Flex
             sx={{
               flexDirection: "column",
@@ -145,7 +149,7 @@ export const DDContent = ({
     }
     default: {
       return (
-        <LinkedCellWrapper cell={cell} columnMeta={columnMeta} links={links}>
+        <LinkedCellWrapper href={href}>
           <Box
             component="span"
             sx={{ color: textColor, fontWeight: textStyle }}

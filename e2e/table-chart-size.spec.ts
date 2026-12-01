@@ -25,7 +25,7 @@ test.describe("Table chart size", () => {
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await openTable({ page, key: `table-size-${width}`, canton: TICINO });
-      const table = page.getByRole("table", { name: "Table" });
+      const table = page.getByRole("grid", { name: "Table" });
       await expect(table).toHaveAttribute("aria-rowcount", "4");
 
       await expect
@@ -50,7 +50,7 @@ test.describe("Table chart size", () => {
       canton: TICINO,
       groupBy: CANTON,
     });
-    const table = page.getByRole("table", { name: "Table" });
+    const table = page.getByRole("grid", { name: "Table" });
     await expect(table).toHaveAttribute("aria-rowcount", "2");
 
     await table.getByRole("button", { name: "Ticino" }).click();
@@ -69,7 +69,7 @@ test.describe("Table chart size", () => {
     page,
   }) => {
     await openTable({ page, key: "table-size-large" });
-    const table = page.getByRole("table", { name: "Table" });
+    const table = page.getByRole("grid", { name: "Table" });
 
     await expect
       .poll(() => measure(table))

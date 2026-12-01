@@ -31,7 +31,7 @@ for (const viewportWidth of [1280, 1281]) {
     await page.waitForSelector('[data-chart-loaded="true"]', {
       timeout: 60_000,
     });
-    const table = page.getByRole("table", { name: "Table" });
+    const table = page.getByRole("grid", { name: "Table" });
 
     await expect
       .poll(() =>
@@ -61,3 +61,40 @@ const withHalves = () => {
     },
   };
 };
+
+test("a parked table doesn't hand focus to a row hidden behind its horizontal scrollbar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 900 });
+  await addClassicScrollbars(page);
+  await loadChartInLocalStorage(page, "table-parked-scrollbar", forestFire);
+  await page.goto("/en/create/table-parked-scrollbar");
+  await page.waitForSelector('[data-chart-loaded="true"]', {
+    timeout: 60_000,
+  });
+  const table = page.getByRole("grid", { name: "Table" });
+
+  await table.locator('[data-grid-row="0"][data-grid-col="0"]').focus();
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  const cell = table.locator('[data-grid-row="30"][data-grid-col="0"]');
+  await expect(cell).toBeFocused();
+  const rowTop = await cell.evaluate((element) =>
+    parseFloat((element.closest("[role=row]") as HTMLElement).style.top)
+  );
+  await table.evaluate((element) => element.scrollTo({ top: 0 }));
+  await expect(table).toBeFocused();
+  const { clientHeight, headerHeight } = await table.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    headerHeight: (element.querySelector("[role=rowgroup]") as HTMLElement)
+      .offsetHeight,
+  }));
+  await table.evaluate(
+    (element, top) => element.scrollTo({ top }),
+    rowTop - (clientHeight - headerHeight) - 9
+  );
+  await page.waitForTimeout(300);
+
+  await expect(table).toBeFocused();
+});

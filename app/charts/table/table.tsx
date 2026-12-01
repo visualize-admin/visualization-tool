@@ -2,16 +2,8 @@ import { plural, t, Trans } from "@lingui/macro";
 import { Box, Theme, Typography } from "@mui/material";
 import { makeStyles } from "@mui/styles";
 import { useId } from "@reach/auto-id";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FocusEvent,
-  forwardRef,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  Row,
   useExpanded,
   useFlexLayout,
   useGroupBy,
@@ -20,24 +12,21 @@ import {
   useTable,
 } from "react-table";
 import AutoSizer from "react-virtualized-auto-sizer";
-import { ListChildComponentProps, VariableSizeList } from "react-window";
+import { VariableSizeList } from "react-window";
 
 import { useChartState } from "@/charts/shared/chart-state";
-import { CellDesktop } from "@/charts/table/cell-desktop";
 import {
   FOCUS_RING_ROOM,
   TABLE_HEADER_HEIGHT,
   TABLE_HEIGHT,
 } from "@/charts/table/constants";
-import { GroupHeader } from "@/charts/table/group-header";
-import {
-  TableContent,
-  TableContentProvider,
-  useTableContent,
-} from "@/charts/table/table-content";
+import { DesktopRow } from "@/charts/table/desktop-row";
+import { TableContentProvider } from "@/charts/table/table-content";
+import { TableContentWrapper } from "@/charts/table/table-content-wrapper";
 import { TableMobile } from "@/charts/table/table-mobile";
 import { TableChartState } from "@/charts/table/table-state";
 import { useExpandFirstGroup } from "@/charts/table/use-expand-first-group";
+import { useGridNavigation } from "@/charts/table/use-grid-navigation";
 import {
   readClientWidth,
   readHeight,
@@ -46,7 +35,7 @@ import {
   useObservedSize,
 } from "@/charts/table/use-table-heights";
 import { useTableSearch } from "@/charts/table/use-table-search";
-import { getLineClamp, useRowHeights } from "@/charts/table/wrapped-rows";
+import { useRowHeights } from "@/charts/table/wrapped-rows";
 import { Input, Switch } from "@/components/form";
 import { LiveRegion } from "@/components/live-region";
 import {
@@ -64,35 +53,6 @@ import { DISABLE_SCREENSHOT_ATTR } from "@/utils/use-screenshot";
 
 const MOBILE_VIEW_THRESHOLD = 384;
 
-const TableContentWrapper = forwardRef<HTMLDivElement, $FixMe>(
-  ({ children, ...props }, ref) => {
-    const { tableAriaProps, header } = useTableContent();
-
-    return (
-      <Box
-        ref={ref}
-        {...props}
-        role="table"
-        tabIndex={0}
-        sx={{
-          "&:focus-visible": { outline: "none" },
-          "& [role=rowgroup] + [role=rowgroup] :is(a, button)": {
-            scrollMarginTop: `${header.height}px`,
-          },
-        }}
-        {...tableAriaProps}
-        onFocus={scrollFocusedControlIntoView}
-        style={{
-          ...props.style,
-          height: props.style.height + header.height,
-        }}
-      >
-        <TableContent>{children}</TableContent>
-      </Box>
-    );
-  }
-);
-
 const useStyles = makeStyles((theme: Theme) => {
   return {
     desktopRow: {
@@ -107,13 +67,6 @@ const shouldShowCompactMobileView = (width: number) => {
 };
 
 export const TABLE_TIME_RANGE_HEIGHT = 40;
-
-// Browsers don't scroll partly visible elements on focus, which leaves their focus ring clipped.
-const scrollFocusedControlIntoView = (e: FocusEvent<HTMLDivElement>) => {
-  if (e.target !== e.currentTarget && e.target.matches(":focus-visible")) {
-    e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-};
 
 export const Table = () => {
   const {
@@ -243,6 +196,21 @@ export const Table = () => {
     tableWidth,
   });
   const listRef = useRef<VariableSizeList>(null);
+  const isGroupRow = useCallback(
+    (row: number) => row > 0 && rows[row - 1]?.subRows.length > 0,
+    [rows]
+  );
+  const { active, gridProps, onItemsRendered } = useGridNavigation({
+    rowCount: rows.length + 1,
+    colCount: visibleColumns.length,
+    isGroupRow,
+    grid: tableElement,
+    listRef,
+  });
+  const grid = useMemo(
+    () => ({ active, props: gridProps }),
+    [active, gridProps]
+  );
 
   useEffect(() => {
     listRef.current?.resetAfterIndex(0);
@@ -273,6 +241,7 @@ export const Table = () => {
       groupingLevels: groupingIds.length,
       columnCount: visibleColumns.length,
       className: classes.desktopRow,
+      active,
     };
   }, [
     rows,
@@ -282,6 +251,7 @@ export const Table = () => {
     groupingIds.length,
     visibleColumns.length,
     classes.desktopRow,
+    active,
   ]);
 
   return (
@@ -363,7 +333,7 @@ export const Table = () => {
               height: "100%",
               boxSizing: "border-box",
               p: `${FOCUS_RING_ROOM}px`,
-              "&:has([role=table]:focus-visible)": FOCUS_OUTLINE_INSET,
+              "&:has([role=grid]:focus-visible)": FOCUS_OUTLINE_INSET,
             }}
           >
             <TableContentProvider
@@ -373,6 +343,7 @@ export const Table = () => {
               totalColumnsWidth={totalColumnsWidth}
               textOverflows={textOverflows}
               tableAriaProps={tableAriaProps}
+              grid={grid}
               header={tableHeader}
             >
               <AutoSizer disableWidth>
@@ -387,6 +358,7 @@ export const Table = () => {
                     estimatedItemSize={rowHeight}
                     width="100%"
                     itemData={desktopRowData}
+                    onItemsRendered={onItemsRendered}
                   >
                     {DesktopRow}
                   </VariableSizeList>
@@ -404,55 +376,5 @@ export const Table = () => {
         {filteredData.length}
       </Typography>
     </>
-  );
-};
-
-type DesktopRowData = {
-  rows: Row<Observation>[];
-  prepareRow: (row: Row<Observation>) => void;
-  tableColumnsMeta: TableChartState["tableColumnsMeta"];
-  rowHeaderColumnId: string | undefined;
-  groupingLevels: number;
-  columnCount: number;
-  className: string;
-};
-
-/** Defined once, so react-window keeps rows mounted (and focus inside them) when the data changes. Same for `MobileRow`. */
-const DesktopRow = ({
-  index,
-  style,
-  data,
-}: ListChildComponentProps<DesktopRowData>) => {
-  const row = data.rows[index];
-  data.prepareRow(row);
-
-  return (
-    <Box
-      {...row.getRowProps({
-        style: { ...style, minWidth: "100%" },
-      })}
-      aria-rowindex={index + 2}
-      className={data.className}
-    >
-      {row.subRows.length === 0 ? (
-        row.cells.map((cell, i) => {
-          return (
-            <CellDesktop
-              key={i}
-              cell={cell}
-              columnMeta={data.tableColumnsMeta[cell.column.id]}
-              isRowHeader={cell.column.id === data.rowHeaderColumnId}
-              lineClamp={getLineClamp(Number(style.height))}
-            />
-          );
-        })
-      ) : (
-        <GroupHeader
-          row={row}
-          groupingLevels={data.groupingLevels}
-          colSpan={data.columnCount}
-        />
-      )}
-    </Box>
   );
 };

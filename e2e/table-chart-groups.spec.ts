@@ -24,7 +24,7 @@ test.describe("Table chart groups", () => {
     const reopened = await page.context().newPage();
     await reopened.goto("/en/create/table-groups-expanded");
     await waitForTable(reopened);
-    const table = reopened.getByRole("table", { name: "Table" });
+    const table = reopened.getByRole("grid", { name: "Table" });
 
     await expectOnlyFirstGroupPathOpen(table.locator("[aria-expanded]"));
 
@@ -49,7 +49,7 @@ test.describe("Table chart groups", () => {
       key: "table-groups-published",
     });
     await page.goto("/en/preview");
-    const table = page.getByRole("table", { name: "Table" });
+    const table = page.getByRole("grid", { name: "Table" });
     // The preview only listens for the chart once it has hydrated.
     await expect(async () => {
       await page.evaluate((config) => window.postMessage(config, "*"), state);
@@ -65,7 +65,7 @@ test.describe("Table chart groups", () => {
       key: "table-groups-collapsed",
       groupBy: [CANTON],
     });
-    const table = page.getByRole("table", { name: "Table" });
+    const table = page.getByRole("grid", { name: "Table" });
 
     await expect(table.locator("[aria-expanded]").first()).toHaveAttribute(
       "aria-expanded",
@@ -88,7 +88,7 @@ test.describe("Table chart groups", () => {
       groupBy: [CANTON],
     });
     const firstGroup = page
-      .getByRole("table", { name: "Table" })
+      .getByRole("grid", { name: "Table" })
       .locator("[aria-expanded]")
       .first();
     const setting = page.getByRole("checkbox", { name: "Expand first group" });
@@ -143,7 +143,7 @@ const waitForTable = async (page: Page) => {
   await page.waitForSelector('[data-chart-loaded="true"]', {
     timeout: 60_000,
   });
-  await page.getByRole("table", { name: "Table" }).waitFor();
+  await page.getByRole("grid", { name: "Table" }).waitFor();
 };
 
 // The fixture predates the setting, so its migration resets it to off. The
