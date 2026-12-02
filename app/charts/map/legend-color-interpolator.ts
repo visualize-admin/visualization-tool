@@ -1,4 +1,4 @@
-import { getColorInterpolator } from "@/palettes";
+import { ScaleSequential } from "d3-scale";
 
 type ContinuousLegendColors = {
   paletteId: string;
@@ -13,5 +13,5 @@ type ContinuousLegendColors = {
 export const getLegendColorInterpolator = (
   colors: ContinuousLegendColors
 ): ((t: number) => string) => {
-  return getColorInterpolator(colors.paletteId);
+  return (colors.scale as ScaleSequential<string>).interpolator();
 };
