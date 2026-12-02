@@ -49,6 +49,7 @@ import {
 } from "@/stores/interactive-filters";
 import { useTransitionStore } from "@/stores/transition";
 import { assert } from "@/utils/assert";
+import { useResolveMostRecentValue } from "@/utils/most-recent-value";
 import { useEvent } from "@/utils/use-event";
 import { useTimeout } from "@/utils/use-timeout";
 
@@ -421,6 +422,10 @@ const DataFilter = ({
   const dimension = data?.dataCubesComponents.dimensions[0];
 
   const [value, setValue] = useState<string>();
+  // The config value can be VISUALIZE_MOST_RECENT_VALUE, which is not a valid
+  // option. We resolve it to the actual value so it can be displayed in the
+  // filter, while keeping the dynamic value in the store.
+  const resolvedValue = useResolveMostRecentValue(value, dimension);
   const handleChange = useEvent(
     (
       e:
@@ -445,7 +450,7 @@ const DataFilter = ({
 
   // Syncs the interactive filter value with the config value
   useEffect(() => {
-    const value = dashboardFilters?.dataFilters.filters[dimensionId].value as
+    const value = dashboardFilters?.dataFilters.filters[dimensionId]?.value as
       | string
       | undefined;
 
@@ -485,14 +490,14 @@ const DataFilter = ({
     <div className={classes.filter}>
       {isTemporalDimension(dimension) ? (
         <DataFilterTemporalDimension
-          value={value}
+          value={resolvedValue as string}
           dimension={dimension}
           onChange={handleChange}
           disabled={disabled}
         />
       ) : hierarchy ? (
         <DataFilterHierarchyDimension
-          value={value}
+          value={resolvedValue as string}
           dimension={dimension}
           onChange={handleChange}
           hierarchy={hierarchy}
@@ -500,7 +505,7 @@ const DataFilter = ({
         />
       ) : (
         <DataFilterGenericDimension
-          value={value}
+          value={resolvedValue as string}
           dimension={dimension}
           onChange={handleChange}
           disabled={disabled}
