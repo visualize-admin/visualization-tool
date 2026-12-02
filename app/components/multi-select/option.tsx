@@ -67,10 +67,8 @@ export const MultiSelectOption = ({
     >
       <Typography
         sx={{
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
           flex: 1,
+          whiteSpace: "normal",
           typography: selectSizeToTypography[size],
         }}
       >

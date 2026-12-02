@@ -10,7 +10,10 @@ import { ColumnMeta } from "@/charts/table/table-state";
 import { columnCanBeWidthLimited } from "@/charts/table/width-limit";
 import { Flex } from "@/components/flex";
 import { OpenMetadataPanelWrapper } from "@/components/metadata-panel";
-import { OverflowTooltip } from "@/components/overflow-tooltip";
+import {
+  HIDE_NATIVE_TRUNCATION_TOOLTIP,
+  OverflowTooltip,
+} from "@/components/overflow-tooltip";
 import { Observation } from "@/domain/data";
 
 type TableAriaProps = {
@@ -166,7 +169,11 @@ export const TableContent = ({ children }: { children: ReactNode }) => {
                               component="span"
                               variant="inherit"
                               noWrap
-                              sx={{ fontWeight: "bold", lineHeight: 1.5 }}
+                              sx={{
+                                fontWeight: "bold",
+                                lineHeight: 1.5,
+                                ...HIDE_NATIVE_TRUNCATION_TOOLTIP,
+                              }}
                             >
                               {column.render("Header")}
                             </Typography>

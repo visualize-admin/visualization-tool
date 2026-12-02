@@ -17,6 +17,10 @@ You can also check the
   - Table columns can show abbreviations instead of full labels ("Use
     abbreviations" in the column options)
 - Fixes
+  - Interactive filter options are no longer cut off in the open list, and a
+    cut-off selected value shows in full in a tooltip on hover or keyboard focus
+  - Multi-select filters no longer close right after opening on narrow screens;
+    their list opens above the field when there is no room below
   - Keyboard focus is now visible on buttons, links, tabs and menu items, the
     switch has sufficient contrast, and switches and tabs stay visible in
     forced colors (high contrast) mode

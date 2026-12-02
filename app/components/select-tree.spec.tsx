@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SelectTree, Tree } from "@/components/select-tree";
 import { FIELD_VALUE_NONE } from "@/configurator/constants";
@@ -206,6 +206,45 @@ describe("SelectTree", () => {
     const canton = screen.getByRole("button", { name: "Canton Bern" });
     const region = screen.getByRole("button", { name: "Region Zurich" });
     expect(canton.id).not.toBe(region.id);
+  });
+});
+
+describe("SelectTree with a cut-off value", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("shows the value in a tooltip and hides it when the dialog opens", () => {
+    const { container } = renderSelectTree({ value: "zurich" });
+    const value = container.querySelector(
+      ".MuiSelect-select .MuiTypography-root"
+    )!;
+    Object.defineProperties(value, {
+      scrollWidth: { value: 300 },
+      clientWidth: { value: 200 },
+    });
+    const trigger = screen.getByRole("button", { name: "Canton Zurich" });
+    act(() => {
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      trigger.focus();
+      vi.runAllTimers();
+    });
+
+    expect(screen.getByRole("tooltip").textContent).toBe("Zurich");
+
+    act(() => {
+      openWithKeyboard(trigger);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
   });
 });
 

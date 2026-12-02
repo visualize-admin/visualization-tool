@@ -1,6 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Input, Radio, RadioGroup, Select } from "@/components/form";
 
@@ -15,6 +21,8 @@ vi.mock("@/locales/use-locale", () => ({
 }));
 
 afterEach(cleanup);
+
+const LONG_TEXT = "Eidg. Volksinitiative (Ausgearbeiteter Entwurf)";
 
 describe("RadioGroup", () => {
   it("exposes a labelled radio group", () => {
@@ -107,5 +115,129 @@ describe("Select", () => {
 
     expect(screen.getByRole("button", { name: "Info" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: /^Region Info/ })).toBeTruthy();
+  });
+});
+
+describe("Select with a cut-off value", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("shows a cut-off value in a tooltip and hides it when the menu opens", () => {
+    render(
+      <Select
+        id="form"
+        label="Form"
+        value="draft"
+        options={[
+          { value: "draft", label: LONG_TEXT },
+          { value: "proposal", label: "General proposal" },
+        ]}
+        onChange={() => {}}
+      />
+    );
+    const field = screen.getByRole("combobox");
+    Object.defineProperties(field, {
+      scrollWidth: { value: 300 },
+      clientWidth: { value: 200 },
+    });
+    act(() => {
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      field.focus();
+      vi.runAllTimers();
+    });
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+
+    act(() => {
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+  });
+
+  it("shows a cut-off value on keyboard focus, but not when a click closes the menu", () => {
+    render(
+      <>
+        <button>Before</button>
+        <Select
+          id="form"
+          label="Form"
+          value="draft"
+          options={[
+            { value: "draft", label: LONG_TEXT },
+            { value: "proposal", label: "General proposal" },
+          ]}
+          onChange={() => {}}
+        />
+      </>
+    );
+    const field = screen.getByRole("combobox");
+    Object.defineProperties(field, {
+      scrollWidth: { value: 300 },
+      clientWidth: { value: 200 },
+    });
+    act(() => {
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      field.focus();
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      const backdrop = document.querySelector(".MuiBackdrop-root")!;
+      fireEvent.pointerDown(backdrop);
+      fireEvent.click(backdrop);
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    act(() => {
+      screen.getByRole("button", { name: "Before" }).focus();
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      field.focus();
+      vi.runAllTimers();
+    });
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("leaves the tooltip to the hint when the field has one", () => {
+    render(
+      <Select
+        id="form"
+        label="Form"
+        value="draft"
+        hint="Only one measure can be shown"
+        options={[{ value: "draft", label: LONG_TEXT }]}
+        onChange={() => {}}
+      />
+    );
+    const field = screen.getByRole("combobox");
+    Object.defineProperties(field, {
+      scrollWidth: { value: 300 },
+      clientWidth: { value: 200 },
+    });
+    act(() => {
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      field.focus();
+      vi.runAllTimers();
+    });
+
+    expect(
+      screen
+        .queryAllByRole("tooltip")
+        .some((tooltip) => tooltip.textContent === LONG_TEXT)
+    ).toBe(false);
   });
 });

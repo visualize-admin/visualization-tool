@@ -1,7 +1,10 @@
-import { Locator, Page } from "@playwright/test";
-
 import { expectNoAxeViolations } from "./a11y";
 import { setup } from "./common";
+import {
+  getDataFilters,
+  openWithDataFilters,
+  waitUntilEnabled,
+} from "./data-filters";
 import columnTwoCharts from "./fixtures/column-two-charts-chart-config.json";
 import mapNfi from "./fixtures/map-nfi-chart-config.json";
 
@@ -14,7 +17,7 @@ test.describe("Interactive data filters by keyboard", () => {
       config: columnTwoCharts,
       mode: "single",
     });
-    const select = filters(page).getByRole("combobox");
+    const select = getDataFilters(page).getByRole("combobox");
     await waitUntilEnabled(select);
 
     await select.focus();
@@ -32,7 +35,7 @@ test.describe("Interactive data filters by keyboard", () => {
     page,
   }) => {
     await openWithDataFilters({ page, config: columnTwoCharts, mode: "multi" });
-    const input = filters(page).getByRole("combobox");
+    const input = getDataFilters(page).getByRole("combobox");
     await waitUntilEnabled(input);
 
     await input.focus();
@@ -51,7 +54,7 @@ test.describe("Interactive data filters by keyboard", () => {
       config: columnTwoCharts,
       mode: "multi",
     });
-    const input = filters(page).getByRole("combobox");
+    const input = getDataFilters(page).getByRole("combobox");
     await waitUntilEnabled(input);
 
     await input.click();
@@ -65,7 +68,7 @@ test.describe("Interactive data filters by keyboard", () => {
     page,
   }) => {
     await openWithDataFilters({ page, config: mapNfi, mode: "single" });
-    const trigger = filters(page).locator('[aria-haspopup="dialog"]');
+    const trigger = getDataFilters(page).locator('[aria-haspopup="dialog"]');
     await waitUntilEnabled(trigger);
 
     await expectNoAxeViolations({
@@ -96,59 +99,3 @@ test.describe("Interactive data filters by keyboard", () => {
     await expect(trigger).toHaveText("Standing dead");
   });
 });
-
-const filters = (page: Page) =>
-  page.getByTestId("published-chart-interactive-filters");
-
-const waitUntilEnabled = async (locator: Locator) => {
-  await expect(locator).not.toHaveAttribute("aria-disabled", "true", {
-    timeout: 60_000,
-  });
-};
-
-const openWithDataFilters = async ({
-  page,
-  config,
-  mode,
-}: {
-  page: Page;
-  config: object;
-  mode: "single" | "multi";
-}) => {
-  const key = `data-filters-keyboard-${mode}-${Math.random().toString(36).slice(2)}`;
-  const storageKey = `vizualize-configurator-state:${key}`;
-  await page.goto("/en");
-  await page.evaluate(
-    ([k, v]) => localStorage.setItem(k, v),
-    [storageKey, JSON.stringify(config)]
-  );
-  await page.goto(`/en/create/${key}`);
-  await page.waitForSelector('[data-chart-loaded="true"]', {
-    timeout: 60_000,
-  });
-  await page.evaluate(
-    ([k, filterType]) => {
-      const state = JSON.parse(localStorage.getItem(k)!);
-      const chartConfig = state.chartConfigs[0];
-      const cubeFilters = chartConfig.cubes[0].filters;
-      const ids = Object.keys(cubeFilters).filter(
-        (id) => cubeFilters[id].type !== "range"
-      );
-      delete chartConfig.activeField;
-      chartConfig.interactiveFiltersConfig.dataFilters = {
-        ...chartConfig.interactiveFiltersConfig.dataFilters,
-        active: true,
-        componentIds: ids,
-        filterTypes: Object.fromEntries(ids.map((id) => [id, filterType])),
-        defaultOpen: true,
-      };
-      localStorage.setItem(k, JSON.stringify(state));
-    },
-    [storageKey, mode]
-  );
-  await page.reload();
-  await page.waitForSelector('[data-chart-loaded="true"]', {
-    timeout: 60_000,
-  });
-  await filters(page).waitFor();
-};

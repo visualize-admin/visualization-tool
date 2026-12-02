@@ -67,6 +67,10 @@ import { ListToggles } from "@/components/mdx-editor/list-toggles";
 import { maxLengthPlugin } from "@/components/mdx-editor/max-length-plugin";
 import { tabNavigationPlugin } from "@/components/mdx-editor/tab-navigation-plugin";
 import { ToolbarButtons } from "@/components/mdx-editor/toolbar-buttons";
+import {
+  HIDE_NATIVE_TRUNCATION_TOOLTIP,
+  OverflowTooltip,
+} from "@/components/overflow-tooltip";
 import { VisuallyHidden } from "@/components/visually-hidden";
 import {
   FieldProps,
@@ -372,10 +376,19 @@ export const Select = ({
       return getSelectOptions(options, { sort, locale });
     }
   }, [optionGroups, sort, locale, options]);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const handleOpen = useEvent((e: SyntheticEvent) => {
     setWidth(ref.current?.getBoundingClientRect().width ?? 0);
+    setIsMenuOpen(true);
     onOpen?.(e);
   });
+  const handleClose = useEvent((e: SyntheticEvent) => {
+    setIsMenuOpen(false);
+    onClose?.(e);
+  });
+  const findOption = (optionValue: unknown) => {
+    return sortedOptions.find((opt) => opt.value === optionValue);
+  };
 
   return (
     <Box ref={ref} sx={{ width: "100%", ...sx }}>
@@ -394,91 +407,102 @@ export const Select = ({
         </Label>
       )}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <MUISelect
-          variant={variant}
-          size={size}
-          id={id}
-          name={id}
-          labelId={labelId ?? (label ? `${id}-label` : undefined)}
-          onChange={onChange}
-          value={value}
-          defaultValue={defaultValue}
-          disabled={disabled}
-          readOnly={readOnly}
-          SelectDisplayProps={readOnly ? { "aria-disabled": true } : undefined}
-          open={open}
-          onOpen={handleOpen}
-          onClose={onClose}
-          renderValue={(value) => {
-            const selectedOption = sortedOptions.find(
-              (opt) => opt.value === value
-            );
-
-            if (!selectedOption) {
-              return "";
-            }
-
-            return (
-              <>
-                {selectedOption.label}
-                {hint && <DisabledMessageIcon message={hint} />}
-              </>
-            );
-          }}
-          MenuProps={selectMenuProps}
-          sx={{ maxWidth: sideControls ? "calc(100% - 28px)" : "100%" }}
+        <OverflowTooltip
+          arrow
+          title={hint ? "" : (findOption(value)?.label ?? "")}
+          overflowSelector=".MuiSelect-select"
+          suppressed={open ?? isMenuOpen}
         >
-          {sortedOptions.map((opt) => {
-            if (!opt.value && !opt.isGroupHeader) {
-              return null;
+          <MUISelect
+            variant={variant}
+            size={size}
+            id={id}
+            name={id}
+            labelId={labelId ?? (label ? `${id}-label` : undefined)}
+            onChange={onChange}
+            value={value}
+            defaultValue={defaultValue}
+            disabled={disabled}
+            readOnly={readOnly}
+            SelectDisplayProps={
+              readOnly ? { "aria-disabled": true } : undefined
             }
+            open={open}
+            onOpen={handleOpen}
+            onClose={handleClose}
+            renderValue={(value) => {
+              const selectedOption = findOption(value);
 
-            const isSelected = value === opt.value;
+              if (!selectedOption) {
+                return "";
+              }
 
-            return opt.isGroupHeader ? (
-              opt.label && (
-                <ListSubheader key={opt.label}>
-                  <Typography
-                    variant="caption"
-                    component="p"
-                    style={{ maxWidth: width }}
-                  >
-                    {opt.label}
-                  </Typography>
-                </ListSubheader>
-              )
-            ) : (
-              <MenuItem
-                key={opt.value}
-                disabled={opt.disabled}
-                value={opt.value ?? undefined}
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 1,
-                  typography: selectSizeToTypography[size],
-                }}
-              >
-                {opt.label}
-                <Flex
+              return (
+                <>
+                  {selectedOption.label}
+                  {hint && <DisabledMessageIcon message={hint} />}
+                </>
+              );
+            }}
+            MenuProps={selectMenuProps}
+            sx={{
+              maxWidth: sideControls ? "calc(100% - 28px)" : "100%",
+              "& .MuiSelect-select": HIDE_NATIVE_TRUNCATION_TOOLTIP,
+            }}
+          >
+            {sortedOptions.map((opt) => {
+              if (!opt.value && !opt.isGroupHeader) {
+                return null;
+              }
+
+              const isSelected = value === opt.value;
+
+              return opt.isGroupHeader ? (
+                opt.label && (
+                  <ListSubheader key={opt.label}>
+                    <Typography
+                      variant="caption"
+                      component="p"
+                      style={{ maxWidth: width }}
+                    >
+                      {opt.label}
+                    </Typography>
+                  </ListSubheader>
+                )
+              ) : (
+                <MenuItem
+                  key={opt.value}
+                  disabled={opt.disabled}
+                  value={opt.value ?? undefined}
                   sx={{
-                    justifyContent: "flex-end",
+                    display: "flex",
+                    justifyContent: "space-between",
                     alignItems: "center",
                     gap: 1,
-                    minWidth: 24,
-                    minHeight: 20,
+                    whiteSpace: "normal",
+                    typography: selectSizeToTypography[size],
                   }}
                 >
-                  {opt.disabledMessage ? (
-                    <DisabledMessageIcon message={opt.disabledMessage} />
-                  ) : null}
-                  {isSelected ? <Icon name="checkmark" size={20} /> : null}
-                </Flex>
-              </MenuItem>
-            );
-          })}
-        </MUISelect>
+                  {opt.label}
+                  <Flex
+                    sx={{
+                      justifyContent: "flex-end",
+                      alignItems: "center",
+                      gap: 1,
+                      minWidth: 24,
+                      minHeight: 20,
+                    }}
+                  >
+                    {opt.disabledMessage ? (
+                      <DisabledMessageIcon message={opt.disabledMessage} />
+                    ) : null}
+                    {isSelected ? <Icon name="checkmark" size={20} /> : null}
+                  </Flex>
+                </MenuItem>
+              );
+            })}
+          </MUISelect>
+        </OverflowTooltip>
         {sideControls}
       </Box>
     </Box>
@@ -486,10 +510,14 @@ export const Select = ({
 };
 
 export const selectMenuProps: SelectProps["MenuProps"] = {
+  anchorOrigin: { vertical: "bottom", horizontal: "left" },
+  transformOrigin: { vertical: "top", horizontal: "left" },
   slotProps: {
     paper: {
       elevation: 0,
       sx: {
+        maxWidth: "min(400px, calc(100% - 32px))",
+        maxHeight: "40vh",
         "& .MuiList-root": {
           width: "auto",
           padding: "4px 0",
