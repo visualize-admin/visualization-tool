@@ -10,7 +10,10 @@ import { LinkedCellWrapper } from "@/charts/table/linked-cell-wrapper";
 import { ColumnMeta, TableChartState } from "@/charts/table/table-state";
 import { Tag } from "@/charts/table/tag";
 import { Flex } from "@/components/flex";
-import { OverflowTooltip } from "@/components/overflow-tooltip";
+import {
+  HIDE_NATIVE_TRUNCATION_TOOLTIP,
+  OverflowTooltip,
+} from "@/components/overflow-tooltip";
 import { Observation } from "@/domain/data";
 
 const useStyles = makeStyles((theme: Theme) => ({
@@ -96,7 +99,7 @@ export const CellDesktop = ({
                   component="span"
                   variant="inherit"
                   noWrap
-                  sx={{ lineHeight: 1.5 }}
+                  sx={{ lineHeight: 1.5, ...HIDE_NATIVE_TRUNCATION_TOOLTIP }}
                 >
                   {textContent}
                 </Typography>

@@ -102,15 +102,24 @@ describe("OverflowTooltip", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("forgets an Escape dismissal once the field's menu was open", () => {
+  it("shows again on hover after the field's menu was open", () => {
     const { rerender } = renderField({ size: CUT });
     focusWithKeyboard();
     pressEscape();
     rerender(<Field suppressed />);
     rerender(<Field />);
-    hover();
+    hover({ from: document.body });
 
     expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("stays closed when focus returns to the field as its menu closes", () => {
+    const { rerender } = renderField({ size: CUT });
+    rerender(<Field suppressed />);
+    rerender(<Field />);
+    focusWithKeyboard();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("keeps the field's own name and adds no description", () => {

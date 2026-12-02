@@ -11,6 +11,10 @@ import {
 
 import { useEvent } from "@/utils/use-event";
 
+export const HIDE_NATIVE_TRUNCATION_TOOLTIP = {
+  "&::after": { content: '""', display: "block" },
+};
+
 export const OverflowTooltip = ({
   children,
   overflowSelector,
@@ -30,7 +34,7 @@ export const OverflowTooltip = ({
 
   useEffect(() => {
     if (suppressed) {
-      dismissed.current = false;
+      dismissed.current = true;
     }
   }, [suppressed]);
 
@@ -48,7 +52,7 @@ export const OverflowTooltip = ({
     }
   });
   const handleClose = (event?: Event | SyntheticEvent) => {
-    dismissed.current = event?.type === "keydown";
+    dismissed.current = suppressed || event?.type === "keydown";
     setOpen(false);
   };
   const handleMouseEnter = (event: MouseEvent) => {
@@ -56,7 +60,7 @@ export const OverflowTooltip = ({
     children.props.onMouseEnter?.(event);
   };
   const handleBlur = (event: FocusEvent) => {
-    dismissed.current = false;
+    dismissed.current = suppressed;
     children.props.onBlur?.(event);
   };
 

@@ -58,6 +58,12 @@ test("interactive filters show long values in full", async ({
   await select.click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await expect(page.getByRole("tooltip", { includeHidden: true })).toBeHidden();
+
+  await page.mouse.click(1, 1);
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(select).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("tooltip", { includeHidden: true })).toBeHidden();
 });
 
 test("a multi select with many options stays usable on a narrow screen", async ({

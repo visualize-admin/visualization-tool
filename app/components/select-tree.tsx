@@ -43,7 +43,10 @@ import {
 import { Flex } from "@/components/flex";
 import { Label, selectSizeToTypography } from "@/components/form";
 import { LiveRegion } from "@/components/live-region";
-import { OverflowTooltip } from "@/components/overflow-tooltip";
+import {
+  HIDE_NATIVE_TRUNCATION_TOOLTIP,
+  OverflowTooltip,
+} from "@/components/overflow-tooltip";
 import { FIELD_VALUE_NONE } from "@/configurator/constants";
 import { HierarchyValue } from "@/domain/data";
 import { Icon } from "@/icons";
@@ -801,6 +804,7 @@ export const SelectTree = ({
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
                     display: "block",
+                    ...HIDE_NATIVE_TRUNCATION_TOOLTIP,
                   }}
                 >
                   {singleValueLabel}

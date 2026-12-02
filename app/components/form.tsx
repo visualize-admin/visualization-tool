@@ -67,7 +67,10 @@ import { ListToggles } from "@/components/mdx-editor/list-toggles";
 import { maxLengthPlugin } from "@/components/mdx-editor/max-length-plugin";
 import { tabNavigationPlugin } from "@/components/mdx-editor/tab-navigation-plugin";
 import { ToolbarButtons } from "@/components/mdx-editor/toolbar-buttons";
-import { OverflowTooltip } from "@/components/overflow-tooltip";
+import {
+  HIDE_NATIVE_TRUNCATION_TOOLTIP,
+  OverflowTooltip,
+} from "@/components/overflow-tooltip";
 import { VisuallyHidden } from "@/components/visually-hidden";
 import {
   FieldProps,
@@ -442,7 +445,10 @@ export const Select = ({
               );
             }}
             MenuProps={selectMenuProps}
-            sx={{ maxWidth: sideControls ? "calc(100% - 28px)" : "100%" }}
+            sx={{
+              maxWidth: sideControls ? "calc(100% - 28px)" : "100%",
+              "& .MuiSelect-select": HIDE_NATIVE_TRUNCATION_TOOLTIP,
+            }}
           >
             {sortedOptions.map((opt) => {
               if (!opt.value && !opt.isGroupHeader) {

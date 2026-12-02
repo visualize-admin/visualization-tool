@@ -25,7 +25,10 @@ import { ReactNode, useMemo, useState } from "react";
 
 import { InlineMarkdown, Markdown } from "@/components/markdown";
 import { MenuActionProps } from "@/components/menu-action-item";
-import { OverflowTooltip } from "@/components/overflow-tooltip";
+import {
+  HIDE_NATIVE_TRUNCATION_TOOLTIP,
+  OverflowTooltip,
+} from "@/components/overflow-tooltip";
 import {
   EmbedContent,
   ShareContent,
@@ -382,7 +385,12 @@ const ProfileVisualizationsRow = ({
               title={<Markdown>{chartTitle}</Markdown>}
               color="primary.main"
             >
-              <Typography variant="body3" component="p" noWrap>
+              <Typography
+                variant="body3"
+                component="p"
+                noWrap
+                sx={HIDE_NATIVE_TRUNCATION_TOOLTIP}
+              >
                 <InlineMarkdown>{chartTitle}</InlineMarkdown>
               </Typography>
             </OverflowTooltip>
@@ -406,7 +414,12 @@ const ProfileVisualizationsRow = ({
                 title={data?.dataCubesMetadata[0]?.title ?? ""}
                 color="primary.main"
               >
-                <Typography variant="body3" component="p" noWrap>
+                <Typography
+                  variant="body3"
+                  component="p"
+                  noWrap
+                  sx={HIDE_NATIVE_TRUNCATION_TOOLTIP}
+                >
                   {data?.dataCubesMetadata[0]?.title ?? ""}
                 </Typography>
               </OverflowTooltip>
