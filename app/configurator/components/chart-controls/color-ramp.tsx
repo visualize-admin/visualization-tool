@@ -113,10 +113,8 @@ export const ColorRampField = (props: ColorRampFieldProps) => {
     return palettes;
   }, []);
 
-  const currentPaletteId = get(
-    chartConfig,
-    `fields["${field}"].${path}.paletteId`
-  );
+  const currentColor = get(chartConfig, `fields["${field}"].${path}`);
+  const currentPaletteId = currentColor?.paletteId;
 
   const currentPalette = palettes.find((d) => d.value === currentPaletteId);
   const currentCustomPalette = customColorPalettes?.find(
@@ -177,6 +175,7 @@ export const ColorRampField = (props: ColorRampFieldProps) => {
 
   const selectedColorInterpolator = getFittingColorInterpolator(
     {
+      color: currentColor,
       currentPalette,
       customPalette: currentCustomPalette,
       defaultPalette: palettes[0],

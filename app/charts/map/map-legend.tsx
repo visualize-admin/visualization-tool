@@ -13,6 +13,7 @@ import {
 import { select, Selection } from "d3-selection";
 import { useEffect, useMemo, useRef } from "react";
 
+import { getLegendColorInterpolator } from "@/charts/map/legend-color-interpolator";
 import { MapState } from "@/charts/map/map-state";
 import { useChartState } from "@/charts/shared/chart-state";
 import { rgbArrayToHex } from "@/charts/shared/colors";
@@ -22,7 +23,7 @@ import { useInteraction } from "@/charts/shared/use-interaction";
 import { useSize } from "@/charts/shared/use-size";
 import { Flex } from "@/components/flex";
 import { useLimits } from "@/config-utils";
-import { MapConfig, PaletteType } from "@/configurator";
+import { MapConfig } from "@/configurator";
 import { ColorRamp } from "@/configurator/components/chart-controls/color-ramp";
 import { Observation } from "@/domain/data";
 import { truthy } from "@/domain/types";
@@ -31,7 +32,6 @@ import {
   useFormatInteger,
   useFormatNumber,
 } from "@/formatters";
-import { getColorInterpolator } from "@/palettes";
 import { getTextWidth } from "@/utils/get-text-width";
 
 const MAX_WIDTH = 204;
@@ -124,7 +124,9 @@ export const MapLegend = ({
             {areaLayer.colors.type === "continuous" ? (
               areaLayer.colors.interpolationType === "linear" ? (
                 <ContinuousColorLegend
-                  paletteId={areaLayer.colors.paletteId}
+                  colorInterpolator={getLegendColorInterpolator(
+                    areaLayer.colors
+                  )}
                   domain={areaLayer.colors.domain}
                   getValue={areaLayer.colors.getValue}
                   valueFormatter={formatters[areaLayer.colors.component.id]}
@@ -164,7 +166,9 @@ export const MapLegend = ({
                 </Typography>
                 {symbolLayer.colors.interpolationType === "linear" ? (
                   <ContinuousColorLegend
-                    paletteId={symbolLayer.colors.paletteId}
+                    colorInterpolator={getLegendColorInterpolator(
+                      symbolLayer.colors
+                    )}
                     domain={symbolLayer.colors.domain}
                     getValue={(d: Observation) => {
                       // @ts-ignore
@@ -757,12 +761,12 @@ const QuantizeColorLegend = ({
 };
 
 const ContinuousColorLegend = ({
-  paletteId,
+  colorInterpolator,
   domain,
   getValue,
   valueFormatter,
 }: {
-  paletteId: PaletteType["paletteId"];
+  colorInterpolator: (t: number) => string;
   domain: [number, number];
   getValue: (d: Observation) => number | null;
   valueFormatter: (v: Observation[string]) => string;
@@ -789,7 +793,7 @@ const ContinuousColorLegend = ({
         <ColorRamp
           width={width - MARGIN.left - MARGIN.right}
           height={COLOR_RAMP_HEIGHT}
-          colorInterpolator={getColorInterpolator(paletteId)}
+          colorInterpolator={colorInterpolator}
           nSteps={width - MARGIN.left - MARGIN.right}
           rx={0}
         />
