@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverflowTooltip } from "@/components/overflow-tooltip";
@@ -102,22 +103,53 @@ describe("OverflowTooltip", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("shows again on hover after the field's menu was open", () => {
+  it("forgets an Escape dismissal once the field's menu was open", () => {
     const { rerender } = renderField({ size: CUT });
     focusWithKeyboard();
     pressEscape();
     rerender(<Field suppressed />);
     rerender(<Field />);
-    hover({ from: document.body });
+    hover();
 
     expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
   });
 
-  it("stays closed when focus returns to the field as its menu closes", () => {
+  it("shows on hover when the pointer is still on the field as its menu closes", () => {
     const { rerender } = renderField({ size: CUT });
     rerender(<Field suppressed />);
     rerender(<Field />);
+    hover();
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("stays closed when focus comes back after a pointer press, as when a menu closes on a click", () => {
+    renderField({ size: CUT });
+    focusAfterPointerPress();
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("shows on keyboard focus after a pointer press focused it before", () => {
+    renderField({ size: CUT });
+    focusAfterPointerPress();
+    act(() => {
+      getField().blur();
+    });
     focusWithKeyboard();
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("stays closed when the pointer moves over the field's closing menu", () => {
+    const { rerender } = renderField({ size: CUT });
+    rerender(<Field withMenu />);
+    act(() => {
+      fireEvent.mouseOver(screen.getByRole("menu"), {
+        relatedTarget: document.body,
+      });
+      vi.runAllTimers();
+    });
 
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
@@ -133,10 +165,12 @@ describe("OverflowTooltip", () => {
 
 const Field = ({
   suppressed,
+  withMenu,
   onMouseEnter,
   onBlur,
 }: {
   suppressed?: boolean;
+  withMenu?: boolean;
   onMouseEnter?: () => void;
   onBlur?: () => void;
 }) => {
@@ -148,6 +182,7 @@ const Field = ({
     >
       <div onMouseEnter={onMouseEnter} onBlur={onBlur}>
         <button aria-label="Form">{LONG_TEXT}</button>
+        {withMenu && createPortal(<div role="menu" />, document.body)}
       </div>
     </OverflowTooltip>
   );
@@ -178,6 +213,14 @@ const getWrapper = () => getField().parentElement!;
 const focusWithKeyboard = () => {
   act(() => {
     fireEvent.keyDown(document.body, { key: "Tab" });
+    getField().focus();
+    vi.runAllTimers();
+  });
+};
+
+const focusAfterPointerPress = () => {
+  act(() => {
+    fireEvent.pointerDown(document.body);
     getField().focus();
     vi.runAllTimers();
   });

@@ -165,6 +165,53 @@ describe("Select with a cut-off value", () => {
     expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
   });
 
+  it("shows a cut-off value on keyboard focus, but not when a click closes the menu", () => {
+    render(
+      <>
+        <button>Before</button>
+        <Select
+          id="form"
+          label="Form"
+          value="draft"
+          options={[
+            { value: "draft", label: LONG_TEXT },
+            { value: "proposal", label: "General proposal" },
+          ]}
+          onChange={() => {}}
+        />
+      </>
+    );
+    const field = screen.getByRole("combobox");
+    Object.defineProperties(field, {
+      scrollWidth: { value: 300 },
+      clientWidth: { value: 200 },
+    });
+    act(() => {
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      field.focus();
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      const backdrop = document.querySelector(".MuiBackdrop-root")!;
+      fireEvent.pointerDown(backdrop);
+      fireEvent.click(backdrop);
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    act(() => {
+      screen.getByRole("button", { name: "Before" }).focus();
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      field.focus();
+      vi.runAllTimers();
+    });
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
   it("leaves the tooltip to the hint when the field has one", () => {
     render(
       <Select

@@ -32,13 +32,22 @@ export const OverflowTooltip = ({
     setOpen(false);
   }
 
+  useEffect(trackLastInput, []);
+
   useEffect(() => {
     if (suppressed) {
-      dismissed.current = true;
+      dismissed.current = false;
     }
   }, [suppressed]);
 
-  const handleOpen = useEvent(() => {
+  const handleOpen = useEvent((event: SyntheticEvent) => {
+    const isFromField =
+      event.target instanceof Node && ref.current?.contains(event.target);
+
+    if (!isFromField || (event.type === "focus" && lastInput !== "keyboard")) {
+      return;
+    }
+
     const element = overflowSelector
       ? ref.current?.querySelector(overflowSelector)
       : ref.current;
@@ -52,7 +61,7 @@ export const OverflowTooltip = ({
     }
   });
   const handleClose = (event?: Event | SyntheticEvent) => {
-    dismissed.current = suppressed || event?.type === "keydown";
+    dismissed.current = event?.type === "keydown";
     setOpen(false);
   };
   const handleMouseEnter = (event: MouseEvent) => {
@@ -60,7 +69,7 @@ export const OverflowTooltip = ({
     children.props.onMouseEnter?.(event);
   };
   const handleBlur = (event: FocusEvent) => {
-    dismissed.current = suppressed;
+    dismissed.current = false;
     children.props.onBlur?.(event);
   };
 
@@ -80,5 +89,30 @@ export const OverflowTooltip = ({
         onBlur: handleBlur,
       })}
     </Tooltip>
+  );
+};
+
+let lastInput: "keyboard" | "pointer" = "pointer";
+let isTrackingInput = false;
+
+const trackLastInput = () => {
+  if (isTrackingInput) {
+    return;
+  }
+
+  isTrackingInput = true;
+  document.addEventListener(
+    "keydown",
+    () => {
+      lastInput = "keyboard";
+    },
+    true
+  );
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      lastInput = "pointer";
+    },
+    true
   );
 };
