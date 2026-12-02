@@ -20,6 +20,28 @@ export const waitForChart = async (page: Page) => {
   });
 };
 
+export const openWithDataFilters = async ({
+  page,
+  config,
+  mode,
+  locale = "en",
+}: {
+  page: Page;
+  config: object;
+  mode: "single" | "multi";
+  locale?: "en" | "de";
+}) => {
+  const key = `data-filters-${mode}-${Math.random().toString(36).slice(2)}`;
+  await page.goto(`/${locale}`);
+  await page.evaluate(
+    ([k, v]) => localStorage.setItem(k, v),
+    [getStorageKey(key), JSON.stringify(config)]
+  );
+  await page.goto(`/${locale}/create/${key}`);
+  await waitForChart(page);
+  await showDataFilters({ page, filterType: mode });
+};
+
 export const showDataFilters = async ({
   page,
   filterType,

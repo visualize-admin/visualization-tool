@@ -1,12 +1,8 @@
-import { Page } from "@playwright/test";
-
 import { expectNoAxeViolations } from "./a11y";
 import { setup } from "./common";
 import {
   getDataFilters,
-  getStorageKey,
-  showDataFilters,
-  waitForChart,
+  openWithDataFilters,
   waitUntilEnabled,
 } from "./data-filters";
 import columnTwoCharts from "./fixtures/column-two-charts-chart-config.json";
@@ -103,23 +99,3 @@ test.describe("Interactive data filters by keyboard", () => {
     await expect(trigger).toHaveText("Standing dead");
   });
 });
-
-const openWithDataFilters = async ({
-  page,
-  config,
-  mode,
-}: {
-  page: Page;
-  config: object;
-  mode: "single" | "multi";
-}) => {
-  const key = `data-filters-keyboard-${mode}-${Math.random().toString(36).slice(2)}`;
-  await page.goto("/en");
-  await page.evaluate(
-    ([k, v]) => localStorage.setItem(k, v),
-    [getStorageKey(key), JSON.stringify(config)]
-  );
-  await page.goto(`/en/create/${key}`);
-  await waitForChart(page);
-  await showDataFilters({ page, filterType: mode });
-};

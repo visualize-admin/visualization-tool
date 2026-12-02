@@ -1,52 +1,53 @@
 import { Locator, Page } from "@playwright/test";
 
-import { Actions } from "./actions";
 import { setup } from "./common";
 import {
   getDataFilters,
-  showDataFilters,
-  waitForChart,
+  openWithDataFilters,
   waitUntilEnabled,
 } from "./data-filters";
+import publicSpending from "./fixtures/offentliche-ausgaben-chart-config.json";
 
 const { expect, test } = setup();
 
-const POPULAR_INITIATIVES =
-  "https://politics.ld.admin.ch/political-rights/popular-initiative/1";
+const NARROW_SCREEN = { width: 320, height: 640 };
+const NARROW_TALL_SCREEN = { width: 320, height: 900 };
+const LONG_FUNCTION = "Freizeitgestaltung, Sport, Kultur und Religion";
 
-test("interactive filters show long values in full", async ({
-  page,
-  actions,
-}) => {
-  test.setTimeout(240_000);
-  await openPopularInitiativesTable({ page, actions });
-  await showDataFilters({
+test("interactive filters show long values in full", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openWithDataFilters({
     page,
-    filterType: "single",
-    names: ["form", "status", "phase"],
+    config: publicSpending,
+    mode: "single",
+    locale: "de",
   });
 
-  const select = getDataFilters(page).getByRole("combobox", { name: "Form" });
+  const select = getFunctionSelect(page);
   await waitUntilEnabled(select);
   const field = (await select.boundingBox())!;
 
   await select.click();
-  const option = page.getByRole("option", { name: /specific draft/ }).first();
+  const option = page.getByRole("option", { name: LONG_FUNCTION });
   await expect(option).toBeVisible();
-  await expectNoHiddenText(option);
+  expect(await isCut(option)).toBe(false);
   const optionBox = (await option.boundingBox())!;
   expect(Math.abs(optionBox.x - field.x)).toBeLessThanOrEqual(1);
   expect(optionBox.y).toBeGreaterThanOrEqual(field.y + field.height);
-  const label = (await option.textContent())!;
   await option.click();
 
-  await expect(select).toHaveText(label);
+  await expect(select).toHaveText(LONG_FUNCTION);
+  await waitUntilEnabled(getFunctionSelect(page));
   expect((await select.boundingBox())!.height).toBe(field.height);
+
+  await page.setViewportSize(NARROW_TALL_SCREEN);
+  await select.scrollIntoViewIfNeeded();
+  expect(await isCut(select)).toBe(true);
 
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
   await expect(select).toBeFocused();
-  await expect(page.getByRole("tooltip")).toHaveText(label);
+  await expect(page.getByRole("tooltip")).toHaveText(LONG_FUNCTION);
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toBeHidden();
@@ -54,11 +55,24 @@ test("interactive filters show long values in full", async ({
 
   await page.mouse.move(0, 0);
   await select.hover();
-  await expect(page.getByRole("tooltip")).toHaveText(label);
+  await expect(page.getByRole("tooltip")).toHaveText(LONG_FUNCTION);
+  const center = await getCenter(select);
   await select.click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await expect(page.getByRole("tooltip", { includeHidden: true })).toBeHidden();
 
+  await page.mouse.click(center.x, center.y);
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(async () => {
+    await page.mouse.move(center.x + 4, center.y);
+    await page.mouse.move(center.x, center.y);
+    await expect(page.getByRole("tooltip")).toHaveText(LONG_FUNCTION, {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 10_000 });
+
+  await select.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
   await page.mouse.click(1, 1);
   await expect(page.getByRole("listbox")).toBeHidden();
   await expect(select).toBeFocused();
@@ -68,18 +82,19 @@ test("interactive filters show long values in full", async ({
 
 test("a multi select with many options stays usable on a narrow screen", async ({
   page,
-  actions,
 }) => {
-  test.setTimeout(240_000);
-  await openPopularInitiativesTable({ page, actions });
-  await showDataFilters({ page, filterType: "multi", names: ["titel"] });
-  await page.setViewportSize({ width: 320, height: 640 });
+  test.setTimeout(180_000);
+  await page.setViewportSize(NARROW_SCREEN);
+  await openWithDataFilters({ page, config: publicSpending, mode: "multi" });
 
-  const select = getDataFilters(page).getByRole("combobox", { name: "Title" });
+  const select = getDataFilters(page).getByRole("combobox", {
+    name: "Country",
+  });
   await waitUntilEnabled(select);
   await select.scrollIntoViewIfNeeded();
 
-  await select.click();
+  await select.focus();
+  await page.keyboard.press("ArrowDown");
   const option = page.getByRole("option").nth(1);
   await option.click();
 
@@ -91,25 +106,20 @@ test("a multi select with many options stays usable on a narrow screen", async (
   ).toBe(true);
 });
 
-const openPopularInitiativesTable = async ({
-  page,
-  actions,
-}: {
-  page: Page;
-  actions: Actions;
-}) => {
-  await actions.chart.createFrom({
-    iri: POPULAR_INITIATIVES,
-    dataSource: "Prod",
+const getFunctionSelect = (page: Page) => {
+  return getDataFilters(page).getByRole("combobox", {
+    name: "Classification of the functions of government",
   });
-  await actions.editor.changeRegularChartType("Table");
-  await waitForChart(page);
 };
 
-const expectNoHiddenText = async (locator: Locator) => {
-  expect(
-    await locator.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth
-    )
-  ).toBe(true);
+const getCenter = async (locator: Locator) => {
+  const box = (await locator.boundingBox())!;
+
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+const isCut = (locator: Locator) => {
+  return locator.evaluate(
+    (element) => element.scrollWidth > element.clientWidth
+  );
 };
