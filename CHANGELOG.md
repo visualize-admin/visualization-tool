@@ -12,6 +12,8 @@ You can also check the
 ## Next Release
 
 - Fixes
+  - Interactive legend labels in dashboards now toggle the checkbox of their own
+    chart, instead of a chart sharing the same legend value
   - Keyboard focus is now visible on buttons, links, tabs and menu items, the
     switch has sufficient contrast, and switches and tabs stay visible in
     forced colors (high contrast) mode
