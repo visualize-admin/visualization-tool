@@ -38,6 +38,7 @@ import {
   TypographyProps,
   TypographyVariant,
 } from "@mui/material";
+import { unstable_useId as useMuiId } from "@mui/material/utils";
 import { makeStyles } from "@mui/styles";
 import { useId } from "@reach/auto-id";
 import clsx from "clsx";
@@ -247,28 +248,36 @@ export const Checkbox = ({
   color,
   indeterminate,
   className,
-}: CheckboxProps) => (
-  <FormControlLabel
-    label={label}
-    size={size}
-    htmlFor={name}
-    disabled={disabled}
-    className={className}
-    control={
-      <MUICheckbox
-        id={name}
-        name={name}
-        value={value}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-        indeterminate={indeterminate}
-        sx={{ svg: { color } }}
-      />
-    }
-    sx={{ whiteSpace: "nowrap" }}
-  />
-);
+  id,
+}: CheckboxProps) => {
+  // Generate a unique id per checkbox instance, so that labels don't point to
+  // a checkbox from another chart (e.g. in the dashboard) sharing the same name.
+  const genId = `checkbox-${useMuiId()}`;
+  const inputId = id ?? genId;
+
+  return (
+    <FormControlLabel
+      label={label}
+      size={size}
+      htmlFor={inputId}
+      disabled={disabled}
+      className={className}
+      control={
+        <MUICheckbox
+          id={inputId}
+          name={name}
+          value={value}
+          checked={checked}
+          disabled={disabled}
+          onChange={onChange}
+          indeterminate={indeterminate}
+          sx={{ svg: { color } }}
+        />
+      }
+      sx={{ whiteSpace: "nowrap" }}
+    />
+  );
+};
 
 export const getSelectOptions = (
   options: Option[],
