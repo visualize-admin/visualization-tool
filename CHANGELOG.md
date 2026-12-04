@@ -20,6 +20,9 @@ You can also check the
     long text over up to three lines instead of cutting it off ("Column width"
     and "Wrap long text" in the column options); cut-off column names show in
     full on keyboard focus
+  - Table charts are one Tab stop and can be navigated cell by cell with the
+    arrow keys, Home, End, Page Up and Page Down; Enter reaches the buttons in
+    a column header, and cut-off cells show their full text on keyboard focus
 - Fixes
   - Interactive filter options are no longer cut off in the open list, and a
     cut-off selected value shows in full in a tooltip on hover or keyboard focus

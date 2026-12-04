@@ -1,26 +1,30 @@
 import { Box, ButtonBase, getContrastRatio, useTheme } from "@mui/material";
+import { useRef } from "react";
 import { Row } from "react-table";
 
 import { useChartState } from "@/charts/shared/chart-state";
+import { GridFocusProps } from "@/charts/table/grid-navigation";
 import { TableChartState } from "@/charts/table/table-state";
 import { Tag } from "@/charts/table/tag";
 import { Flex } from "@/components/flex";
 import { Observation } from "@/domain/data";
-import { FOCUS_OUTLINE_COLOR_VAR } from "@/federal-ci/components/common";
 import { Icon } from "@/icons";
-import { FOCUS_OUTLINE_COLOR, FOCUS_OUTLINE_INSET } from "@/themes/focus";
+import { FOCUS_OUTLINE_INSET, getFocusOutlineOnFill } from "@/themes/focus";
 
 export const GroupHeader = ({
   row,
   groupingLevels,
   colSpan,
+  focusProps,
 }: {
   row: Row<Observation>;
   groupingLevels: number;
   colSpan?: number;
+  focusProps?: GridFocusProps;
 }) => {
   const { tableColumnsMeta } = useChartState() as TableChartState;
   const theme = useTheme();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const { depth } = row;
   // `allCells` so that group headers are shown even if the column is hidden.
   const groupedCell = row.allCells.find((cell) => cell.isGrouped);
@@ -33,15 +37,19 @@ export const GroupHeader = ({
   const { formatter } = colMeta;
   const bg = theme.palette.grey[getGroupLevelShade(groupingLevels - depth)];
   const textColor = theme.palette.getContrastText(bg);
-  const ringColor =
-    getContrastRatio(FOCUS_OUTLINE_COLOR, bg) < 3 ? textColor : undefined;
   const iconColor =
     getContrastRatio(theme.palette.grey[600], bg) < 3
       ? textColor
       : theme.palette.grey[600];
   const toggleRow = () => row.toggleRowExpanded();
+  const toggleRowFromCell = () => {
+    buttonRef.current?.focus({ preventScroll: true });
+    toggleRow();
+  };
   const toggle = (
     <ButtonBase
+      ref={buttonRef}
+      {...focusProps}
       aria-expanded={!!row.isExpanded}
       onClick={(e) => {
         e.stopPropagation();
@@ -53,7 +61,7 @@ export const GroupHeader = ({
         justifyContent: "flex-start",
         textAlign: "left",
         "&:focus-visible": FOCUS_OUTLINE_INSET,
-        ...(ringColor && { [FOCUS_OUTLINE_COLOR_VAR]: ringColor }),
+        ...getFocusOutlineOnFill({ fill: bg, fallback: textColor }),
       }}
     >
       <Box
@@ -83,9 +91,9 @@ export const GroupHeader = ({
 
   return (
     <Flex
-      role={colSpan ? "cell" : undefined}
+      role={colSpan ? "gridcell" : undefined}
       aria-colspan={colSpan}
-      onClick={toggleRow}
+      onClick={toggleRowFromCell}
       sx={{ minWidth: "100%", cursor: "pointer", backgroundColor: bg }}
     >
       {toggle}

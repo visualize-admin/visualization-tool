@@ -81,6 +81,40 @@ test("it updates per-locale table link base URLs and renders the correct href pe
   // The IRI tails (entity identifier) used in the URLs should stay the same
   // independent of the selected language
   expect(getIriTails(frenchLinks)).toEqual(getIriTails(germanLinks));
+
+  // Links take part in the table's arrow-key navigation instead of the Tab order.
+  const tableLinks = page.getByRole("grid").locator('a[target="_parent"]');
+  expect(
+    await tableLinks.evaluateAll((links) =>
+      links.every((link) => link.getAttribute("tabindex") === "-1")
+    )
+  ).toBe(true);
+  await tableLinks.first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(tableLinks.nth(1)).toBeFocused();
+
+  // A click next to a link, in its cell's padding, also makes that cell the current one.
+  await tableLinks
+    .nth(2)
+    .locator("xpath=..")
+    .click({ position: { x: 3, y: 3 } });
+  await expect(tableLinks.nth(2)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(tableLinks.nth(3)).toBeFocused();
+
+  await expect(async () => {
+    const from = (await tableLinks.nth(4).locator("xpath=..").boundingBox())!;
+    const to = (await tableLinks.nth(5).boundingBox())!;
+    await page.mouse.move(from.x + 3, from.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+      steps: 5,
+    });
+    await page.mouse.up();
+    expect(
+      await page.evaluate(() => window.getSelection()?.toString().trim())
+    ).not.toBe("");
+  }).toPass({ timeout: 10_000 });
 });
 
 function getIriTails(urls: string[]) {
