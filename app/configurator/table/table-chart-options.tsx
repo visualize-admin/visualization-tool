@@ -37,6 +37,7 @@ import {
   useConfiguratorState,
 } from "@/configurator/configurator-state";
 import { TableSortingOptions } from "@/configurator/table/table-chart-sorting-options";
+import { TableColumnWidthOptions } from "@/configurator/table/table-column-width-options";
 import {
   updateIsGroup,
   updateIsHidden,
@@ -319,6 +320,10 @@ export const TableColumnOptions = ({
               chartConfig={chartConfig}
               activeField={activeField}
               component={component}
+            />
+            <TableColumnWidthOptions
+              field={activeField}
+              columnStyleType={chartConfig.fields[activeField].columnStyle.type}
             />
           </ControlSectionContent>
         </ControlSection>

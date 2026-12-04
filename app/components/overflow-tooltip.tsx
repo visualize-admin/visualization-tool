@@ -52,11 +52,7 @@ export const OverflowTooltip = ({
       ? ref.current?.querySelector(overflowSelector)
       : ref.current;
 
-    if (
-      !dismissed.current &&
-      element &&
-      element.scrollWidth > element.clientWidth
-    ) {
+    if (!dismissed.current && element && isOverflowing(element)) {
       setOpen(true);
     }
   });
@@ -89,6 +85,13 @@ export const OverflowTooltip = ({
         onBlur: handleBlur,
       })}
     </Tooltip>
+  );
+};
+
+const isOverflowing = (element: Element) => {
+  return (
+    element.scrollWidth > element.clientWidth ||
+    element.scrollHeight > element.clientHeight
   );
 };
 

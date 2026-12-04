@@ -16,6 +16,10 @@ You can also check the
     in the Groups section)
   - Table columns can show abbreviations instead of full labels ("Use
     abbreviations" in the column options)
+  - Table text columns can have a width in percent of the table, and can wrap
+    long text over up to three lines instead of cutting it off ("Column width"
+    and "Wrap long text" in the column options); cut-off column names show in
+    full on keyboard focus
 - Fixes
   - Interactive filter options are no longer cut off in the open list, and a
     cut-off selected value shows in full in a tooltip on hover or keyboard focus

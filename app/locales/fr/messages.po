@@ -350,6 +350,10 @@ msgstr "Au moins deux mesures numériques avec des unités différentes sont req
 msgid "controls.chart.disabled.same-unit"
 msgstr "Au moins deux mesures numériques avec la même unité sont requises."
 
+#: app/configurator/table/table-column-width-options.tsx
+msgid "controls.table.column.width.auto"
+msgstr "Auto"
+
 #: app/configurator/components/chart-options-selector/sorting-field.tsx
 msgid "controls.sorting.byAuto"
 msgstr "Auto"
@@ -568,6 +572,10 @@ msgstr "Style de la colonne"
 #: app/configurator/table/table-chart-options.tsx
 msgid "controls.select.columnStyle"
 msgstr "Style de la colonne"
+
+#: app/configurator/table/table-column-width-options.tsx
+msgid "controls.table.column.width"
+msgstr "Largeur de la colonne"
 
 #: app/configurator/components/field-i18n.ts
 msgid "controls.chart.type.comboLineColumn"
@@ -2456,6 +2464,10 @@ msgstr "WMTS WMS URL"
 #: app/charts/map/wms-wmts-provider-info.tsx
 msgid "provider-info.working-layers"
 msgstr "Fonctionne avec les couches"
+
+#: app/configurator/table/table-column-width-options.tsx
+msgid "controls.table.column.wrap-text"
+msgstr "Renvoyer les textes longs à la ligne"
 
 #: app/configurator/components/ui-helpers.ts
 msgid "time-units.Year"

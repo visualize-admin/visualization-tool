@@ -2,17 +2,25 @@ import { plural, t, Trans } from "@lingui/macro";
 import { Box, Theme, Typography } from "@mui/material";
 import { makeStyles } from "@mui/styles";
 import { useId } from "@reach/auto-id";
-import { FocusEvent, forwardRef, useMemo, useState } from "react";
+import {
+  FocusEvent,
+  forwardRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Row,
   useExpanded,
   useFlexLayout,
   useGroupBy,
+  useResizeColumns,
   useSortBy,
   useTable,
 } from "react-table";
 import AutoSizer from "react-virtualized-auto-sizer";
-import { FixedSizeList, ListChildComponentProps } from "react-window";
+import { ListChildComponentProps, VariableSizeList } from "react-window";
 
 import { useChartState } from "@/charts/shared/chart-state";
 import { CellDesktop } from "@/charts/table/cell-desktop";
@@ -31,12 +39,14 @@ import { TableMobile } from "@/charts/table/table-mobile";
 import { TableChartState } from "@/charts/table/table-state";
 import { useExpandFirstGroup } from "@/charts/table/use-expand-first-group";
 import {
+  readClientWidth,
   readHeight,
   readHorizontalScrollbarHeight,
   useHeightWhileSearching,
-  useObservedHeight,
+  useObservedSize,
 } from "@/charts/table/use-table-heights";
 import { useTableSearch } from "@/charts/table/use-table-search";
+import { getLineClamp, useRowHeights } from "@/charts/table/wrapped-rows";
 import { Input, Switch } from "@/components/form";
 import { LiveRegion } from "@/components/live-region";
 import {
@@ -118,7 +128,8 @@ export const Table = () => {
     groupingIds,
     hiddenIds,
     sortingIds,
-    shouldApplyWidthLimits,
+    textOverflows,
+    setMeasuredTableWidth,
   } = useChartState() as TableChartState;
   const classes = useStyles();
 
@@ -129,12 +140,22 @@ export const Table = () => {
   const [headerElement, setHeaderElement] = useState<HTMLDivElement | null>(
     null
   );
-  const horizontalScrollbarHeight = useObservedHeight({
+  const horizontalScrollbarHeight = useObservedSize({
     element: tableElement,
     read: readHorizontalScrollbarHeight,
     initial: 0,
   });
-  const headerHeight = useObservedHeight({
+  const tableWidth = useObservedSize({
+    element: tableElement,
+    read: readClientWidth,
+    initial: 0,
+  });
+
+  useEffect(() => {
+    setMeasuredTableWidth(tableWidth);
+  }, [tableWidth, setMeasuredTableWidth]);
+
+  const headerHeight = useObservedSize({
     element: headerElement,
     read: readHeight,
     initial: TABLE_HEADER_HEIGHT,
@@ -179,6 +200,7 @@ export const Table = () => {
       },
     },
     useFlexLayout,
+    useResizeColumns,
     useGroupBy,
     useSortBy,
     useExpanded
@@ -214,8 +236,29 @@ export const Table = () => {
     () => ({ height: headerHeight, ref: setHeaderElement }),
     [headerHeight]
   );
+  const getRowHeight = useRowHeights({
+    rows,
+    visibleColumns,
+    totalColumnsWidth,
+    tableWidth,
+  });
+  const listRef = useRef<VariableSizeList>(null);
+
+  useEffect(() => {
+    listRef.current?.resetAfterIndex(0);
+  }, [getRowHeight]);
+
+  const rowsHeight = useMemo(() => {
+    let height = 0;
+
+    for (let i = 0; i < rows.length && height < TABLE_HEIGHT; i++) {
+      height += getRowHeight(i);
+    }
+
+    return height;
+  }, [rows.length, getRowHeight]);
   const tableHeight = useHeightWhileSearching(
-    Math.min(TABLE_HEIGHT, headerHeight + rows.length * rowHeight) +
+    Math.min(TABLE_HEIGHT, headerHeight + rowsHeight) +
       horizontalScrollbarHeight +
       2 * FOCUS_RING_ROOM,
     searchTerm !== ""
@@ -328,23 +371,25 @@ export const Table = () => {
               tableColumnsMeta={tableColumnsMeta}
               customSortCount={customSortCount}
               totalColumnsWidth={totalColumnsWidth}
-              shouldApplyWidthLimits={shouldApplyWidthLimits}
+              textOverflows={textOverflows}
               tableAriaProps={tableAriaProps}
               header={tableHeader}
             >
               <AutoSizer disableWidth>
                 {({ height }: { height: number }) => (
-                  <FixedSizeList
+                  <VariableSizeList
+                    ref={listRef}
                     outerElementType={TableContentWrapper}
                     outerRef={setTableElement}
                     height={height - headerHeight}
                     itemCount={rows.length}
-                    itemSize={rowHeight} // depends on whether a column has bars (40px or 56px)
+                    itemSize={getRowHeight}
+                    estimatedItemSize={rowHeight}
                     width="100%"
                     itemData={desktopRowData}
                   >
                     {DesktopRow}
-                  </FixedSizeList>
+                  </VariableSizeList>
                 )}
               </AutoSizer>
             </TableContentProvider>
@@ -397,6 +442,7 @@ const DesktopRow = ({
               cell={cell}
               columnMeta={data.tableColumnsMeta[cell.column.id]}
               isRowHeader={cell.column.id === data.rowHeaderColumnId}
+              lineClamp={getLineClamp(Number(style.height))}
             />
           );
         })

@@ -13,6 +13,14 @@ import { OverflowTooltip } from "@/components/overflow-tooltip";
 const LONG_TEXT = "Eidg. Volksinitiative (Ausgearbeiteter Entwurf)";
 const CUT = { scrollWidth: 300, clientWidth: 200 };
 const FITS = { scrollWidth: 200, clientWidth: 200 };
+const CLAMPED = { ...FITS, scrollHeight: 84, clientHeight: 63 };
+
+type Size = {
+  scrollWidth: number;
+  clientWidth: number;
+  scrollHeight?: number;
+  clientHeight?: number;
+};
 
 describe("OverflowTooltip", () => {
   beforeEach(() => {
@@ -26,6 +34,13 @@ describe("OverflowTooltip", () => {
 
   it("shows the full text on keyboard focus when it is cut", () => {
     renderField({ size: CUT });
+    focusWithKeyboard();
+
+    expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
+  });
+
+  it("shows the full text when wrapped text is clamped", () => {
+    renderField({ size: CLAMPED });
     focusWithKeyboard();
 
     expect(screen.getByRole("tooltip").textContent).toBe(LONG_TEXT);
@@ -193,7 +208,7 @@ const renderField = ({
   onMouseEnter,
   onBlur,
 }: {
-  size: { scrollWidth: number; clientWidth: number };
+  size: Size;
   onMouseEnter?: () => void;
   onBlur?: () => void;
 }) => {
@@ -201,6 +216,8 @@ const renderField = ({
   Object.defineProperties(getField(), {
     scrollWidth: { value: size.scrollWidth },
     clientWidth: { value: size.clientWidth },
+    scrollHeight: { value: size.scrollHeight ?? 0 },
+    clientHeight: { value: size.clientHeight ?? 0 },
   });
 
   return result;
