@@ -70,31 +70,39 @@ export const initChartStateFromCube = async (
       // we want to benefit from the cache and not refetch the data if we already have it.
       undefined;
 
-  const { data: components } = await executeDataCubesComponentsQuery(client, {
-    sourceType: dataSource.type,
-    sourceUrl: dataSource.url,
-    locale,
-    cubeFilters: [
-      {
-        iri: latestCubeIri,
-        componentIds,
-        loadValues: true,
-      },
-    ],
-  });
+  const fetchComponents = async (componentIds: string[] | undefined) => {
+    const { data } = await executeDataCubesComponentsQuery(client, {
+      sourceType: dataSource.type,
+      sourceUrl: dataSource.url,
+      locale,
+      cubeFilters: [
+        {
+          iri: latestCubeIri,
+          componentIds,
+          loadValues: true,
+        },
+      ],
+    });
 
-  if (!components?.dataCubesComponents) {
-    throw Error(`Could not fetch components for ${latestCubeIri}!`);
-  }
+    if (!data?.dataCubesComponents) {
+      throw Error(`Could not fetch components for ${latestCubeIri}!`);
+    }
 
-  const { dimensions, measures } = components.dataCubesComponents;
+    return data.dataCubesComponents;
+  };
+
+  const initialComponents = await fetchComponents(componentIds);
   const { enabledChartTypes } = getEnabledChartTypes({
-    dimensions,
-    measures,
+    ...initialComponents,
     cubeCount: 1,
   });
+  const chartType = enabledChartTypes[0];
+  const { dimensions, measures } =
+    chartType === "table" && componentIds
+      ? await fetchComponents(undefined)
+      : initialComponents;
   const initialChartConfig = getInitialConfig({
-    chartType: enabledChartTypes[0],
+    chartType,
     iris: [{ iri: latestCubeIri }],
     dimensions,
     measures,
