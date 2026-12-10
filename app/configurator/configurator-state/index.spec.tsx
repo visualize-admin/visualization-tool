@@ -1,3 +1,4 @@
+import { Client } from "urql";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -157,7 +158,70 @@ describe("initChartStateFromCube", () => {
       },
     });
   });
+
+  it("should add non-key dimensions to a table made for a cube without numerical measures", async () => {
+    const res = (await initChartStateFromCube(
+      createTextOnlyCubeClient(),
+      "textOnlyCube",
+      dataSource,
+      "en"
+    )) as ConfiguratorStateConfiguringChart;
+    const chartConfig = res.chartConfigs[0];
+
+    expect(chartConfig.chartType).toBe("table");
+    expect(Object.keys(chartConfig.fields)).toEqual(
+      textOnlyCubeDimensions.map((d) => d.id)
+    );
+  });
 });
+
+const textOnlyCubeDimensions = [
+  { name: "identifier", isKeyDimension: true },
+  { name: "status", isKeyDimension: false },
+].map(({ name, isKeyDimension }) => ({
+  __typename: "NominalDimension",
+  cubeIri: "textOnlyCube",
+  id: stringifyComponentId({
+    unversionedCubeIri: "textOnlyCube",
+    unversionedComponentIri: name,
+  }),
+  label: name,
+  isNumerical: false,
+  isKeyDimension,
+  values: [{ value: `${name}-1`, label: `${name}-1` }],
+  relatedLimitValues: [],
+}));
+
+const createTextOnlyCubeClient = () => {
+  return {
+    query: vi.fn(
+      (
+        _: unknown,
+        variables: { cubeFilter?: { componentIds?: string[] } }
+      ) => {
+        const componentIds = variables.cubeFilter?.componentIds;
+        const dimensions = textOnlyCubeDimensions.filter(
+          (d) => !componentIds || componentIds.includes(d.id)
+        );
+
+        return {
+          toPromise: vi.fn().mockResolvedValue({
+            data: {
+              dataCubePreview: {
+                dimensions: textOnlyCubeDimensions,
+                measures: [],
+                observations: [],
+              },
+              dataCubeComponents: { dimensions, measures: [] },
+              possibleFilters: [],
+            },
+          }),
+        };
+      }
+    ),
+    readQuery: vi.fn().mockReturnValue(null),
+  } as unknown as Client;
+};
 
 describe("moveField", () => {
   const chartConfig = {

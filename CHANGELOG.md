@@ -24,6 +24,8 @@ You can also check the
     arrow keys, Home, End, Page Up and Page Down; Enter reaches the buttons in
     a column header, and cut-off cells show their full text on keyboard focus
 - Fixes
+  - Table charts made for datasets without numerical measures show every
+    dimension as a column, not only the key dimensions
   - Interactive filter options are no longer cut off in the open list, and a
     cut-off selected value shows in full in a tooltip on hover or keyboard focus
   - Multi-select filters no longer close right after opening on narrow screens;
