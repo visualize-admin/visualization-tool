@@ -6,19 +6,25 @@ export const iriToNode = (iri: string) => {
   return `<${iri}>`;
 };
 
-export const buildLocalizedSubQuery = (
+type LocalizedSubQueryOptions = {
+  locale: string;
+  fallbackToNonLocalized?: boolean;
+  additionalFallbacks?: string[];
+};
+
+/**
+ * The OPTIONAL lookups of `buildLocalizedSubQuery`, without the final BIND.
+ *
+ * GraphDB evaluates a group strictly in order and does not carry bindings
+ * across a BIND, so OPTIONALs placed after a BIND can be evaluated as if their
+ * subject were unbound (full scan of the predicate). When several localized
+ * lookups share a group, emit all the optionals first and the binds last.
+ */
+export const buildLocalizedOptionals = (
   s: string,
   p: string,
   o: string,
-  {
-    locale,
-    fallbackToNonLocalized,
-    additionalFallbacks,
-  }: {
-    locale: string;
-    fallbackToNonLocalized?: boolean;
-    additionalFallbacks?: string[];
-  }
+  { locale, fallbackToNonLocalized }: LocalizedSubQueryOptions
 ) => {
   const locales = getQueryLocales(locale);
 
@@ -33,14 +39,33 @@ export const buildLocalizedSubQuery = (
   ?${s} ${p} ?${o}_raw .
 }`
       : ""
-  }
-BIND(COALESCE(${locales.map((locale) => `?${o}_${locale}`).join(", ")}${
+  }`;
+};
+
+/** The COALESCE BIND of `buildLocalizedSubQuery`. */
+export const buildLocalizedBind = (
+  o: string,
+  { locale, fallbackToNonLocalized, additionalFallbacks }: LocalizedSubQueryOptions
+) => {
+  const locales = getQueryLocales(locale);
+
+  return `BIND(COALESCE(${locales.map((locale) => `?${o}_${locale}`).join(", ")}${
     fallbackToNonLocalized ? `, ?${o}_raw` : ``
   }${
     additionalFallbacks
       ? ", " + additionalFallbacks.map((d) => `?${d}`).join(", ")
       : ""
   }) AS ?${o})`;
+};
+
+export const buildLocalizedSubQuery = (
+  s: string,
+  p: string,
+  o: string,
+  options: LocalizedSubQueryOptions
+) => {
+  return `${buildLocalizedOptionals(s, p, o, options)}
+${buildLocalizedBind(o, options)}`;
 };
 
 export const getQueryLocales = (locale: string) => {

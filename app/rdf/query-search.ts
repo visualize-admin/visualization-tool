@@ -12,20 +12,13 @@ import { unitsToNode } from "@/rdf/mappings";
 import { buildSearchCubes } from "@/rdf/parse-search-results";
 import { computeScores, highlight } from "@/rdf/query-search-score-utils";
 import {
+  buildLocalizedBind,
+  buildLocalizedOptionals,
   buildLocalizedSubQuery,
   GROUP_SEPARATOR,
   iriToNode,
   makeVisualizeDatasetFilter,
 } from "@/rdf/query-utils";
-
-const makeInFilter = (name: string, values: string[]) => {
-  return `
-    ${
-      values.length > 0
-        ? `FILTER (bound(?${name}) && ?${name} IN (${values.map(iriToNode)}))`
-        : ""
-    }`;
-};
 
 /**
  * SharedDimension and TemporalDimensions filters are exclusive and cannot be done together due
@@ -158,6 +151,34 @@ export const searchCubes = async ({
 
 export type SearchResult = Awaited<ReturnType<typeof searchCubes>>[0];
 
+const CREATOR_GRAPHS = `<https://lindas.admin.ch/fch/rvov> <https://lindas.admin.ch/sfa/opendataswiss>`;
+const CREATOR_TYPES = `schema:Organization schema:GovernmentOrganization`;
+const BAFU_CREATOR_IRI =
+  "https://register.ld.admin.ch/opendataswiss/org/bundesamt-fur-umwelt-bafu";
+
+const escapeSparqlString = (value: string) =>
+  value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+/**
+ * Builds the search CONSTRUCT query.
+ *
+ * Structure (each part is a UNION branch, CONSTRUCT merges their triples):
+ *   1. core metadata (title, description, publisher, …)
+ *   2. themes, aggregated per cube
+ *   3. termsets
+ *   4. creator
+ *   5. subthemes (only when filtering by BAFU)
+ *   6. dimensions (only for temporal / shared dimension filters)
+ *
+ * Every branch starts from the same cube selection (visualize dataset filter
+ * plus all restricting search filters, expressed as FILTER EXISTS). This
+ * keeps themes, termsets and creators from multiplying against each other,
+ * and lets the database filter the cubes before any label lookups happen.
+ *
+ * Within a branch, localized BINDs come after all OPTIONALs: GraphDB evaluates
+ * groups in order and doesn't carry bindings across a BIND, so an OPTIONAL
+ * placed after one is evaluated as a full predicate scan.
+ */
 const mkScoresQuery = (
   locale: string,
   filters: SearchCubeFilter[] | null | undefined,
@@ -167,10 +188,275 @@ const mkScoresQuery = (
   query: string | null | undefined,
   fetchDimensionTermsets: boolean | null | undefined
 ) => {
+  const localeOptions = { locale };
+  const includeSubthemes = creatorValues.includes(BAFU_CREATOR_IRI);
+  const keywords = (query ?? "").split(" ").filter((d) => d.length > 0);
+
+  const temporalFilters = (filters ?? []).filter(
+    (f) => f.type === SearchCubeFilterType.TemporalDimension
+  );
+  const temporalUnitNodes = temporalFilters.map((filter) => {
+    const value = filter.value as TimeUnit;
+    const unitNode = unitsToNode.get(value);
+    if (!unitNode) {
+      throw Error(`Invalid temporal unit used ${value}`);
+    }
+    return unitNode;
+  });
+  const termsetFilters = (filters ?? []).filter(
+    (f) => f.type === SearchCubeFilterType.DataCubeTermset
+  );
+  const termsetFilterValues = termsetFilters.map((f) => f.value.split(";"));
+
+  // ---------------------------------------------------------------------------
+  // Cube selection, repeated at the top of every branch
+  // ---------------------------------------------------------------------------
+  const restrictions = [
+    themeValues.length
+      ? `FILTER EXISTS {
+          ?iri dcat:theme ?filterTheme .
+          FILTER (?filterTheme IN (${themeValues.map(iriToNode).join(", ")}))
+        }`
+      : "",
+    creatorValues.length
+      ? `FILTER EXISTS {
+          ?iri dcterms:creator|schema:creator ?filterCreator .
+          FILTER (?filterCreator IN (${creatorValues.map(iriToNode).join(", ")}))
+          VALUES ?filterCreatorGraph { ${CREATOR_GRAPHS} }
+          GRAPH ?filterCreatorGraph {
+            VALUES ?filterCreatorType { ${CREATOR_TYPES} }
+            ?filterCreator a ?filterCreatorType .
+          }
+        }`
+      : "",
+    ...temporalUnitNodes.map(
+      (unitNode) => `FILTER EXISTS {
+          ?shape sh:property ?filterDimension .
+          ?filterDimension
+            sh:path ?filterDimensionIri ;
+            cubeMeta:dataKind/time:unitType <${unitNode}> .
+        }`
+    ),
+    ...termsetFilterValues.map((termsets) =>
+      fetchDimensionTermsets
+        ? `FILTER EXISTS {
+          ?shape sh:property ?filterDimension .
+          ?filterDimension
+            sh:path ?filterDimensionIri ;
+            a cube:KeyDimension ;
+            sh:in/rdf:first ?filterValue .
+          ?filterValue schema:inDefinedTermSet ?filterTermset .
+          FILTER (?filterTermset IN (${termsets.map(iriToNode).join(", ")}))
+        }`
+        : `FILTER EXISTS {
+          ?filterTermset meta:isUsedIn ?iri .
+          FILTER (?filterTermset IN (${termsets.map(iriToNode).join(", ")}))
+        }`
+    ),
+    keywords.length
+      ? `FILTER EXISTS {
+          VALUES ?keyword { ${keywords.map((d) => `"${escapeSparqlString(d)}"`).join(" ")} }
+          {
+            ?iri schema:name|schema:description|dcterms:publisher ?searchText .
+          } UNION {
+            ?iri dcterms:creator|schema:creator ?searchCreator .
+            VALUES ?searchCreatorGraph { ${CREATOR_GRAPHS} }
+            GRAPH ?searchCreatorGraph {
+              VALUES ?searchCreatorType { ${CREATOR_TYPES} }
+              ?searchCreator a ?searchCreatorType .
+            }
+            {
+              GRAPH ?searchCreatorGraph { ?searchCreator schema:name ?searchText . }
+            } UNION {
+              GRAPH <https://lindas.admin.ch/fch/rvov> { ?searchCreator schema:alternateName ?searchText . }
+            }
+          } UNION {
+            ?iri dcat:theme ?searchTheme .
+            GRAPH <https://lindas.admin.ch/sfa/opendataswiss> {
+              ?searchTheme a schema:DefinedTerm ;
+                schema:inDefinedTermSet <https://register.ld.admin.ch/opendataswiss/category> ;
+                schema:name ?searchText .
+            }
+          }${
+            includeSubthemes
+              ? ` UNION {
+            ?iri schema:about ?searchSubtheme .
+            GRAPH <https://lindas.admin.ch/foen/themes> {
+              ?searchSubtheme a schema:DefinedTerm ;
+                schema:inDefinedTermSet <https://register.ld.admin.ch/foen/theme> .
+            }
+            ?searchSubtheme schema:name ?searchText .
+          }`
+              : ""
+          }
+          FILTER (CONTAINS(LCASE(STR(?searchText)), LCASE(?keyword)))
+        }`
+      : "",
+  ]
+    .filter(truthy)
+    .join("\n");
+
+  const cubeSelection = `
+      {
+        ${makeVisualizeDatasetFilter({
+          includeDrafts: !!includeDrafts,
+          cubeIriVar: "?iri",
+        })}
+        ?iri a cube:Cube ;
+          schema:creativeWorkStatus ?status .
+        ${restrictions}
+      }`;
+
+  // ---------------------------------------------------------------------------
+  // Branches
+  // ---------------------------------------------------------------------------
+  const coreBranch = `
+    {
+      # --- Core metadata ---
+      ${cubeSelection}
+      OPTIONAL { ?unversionedIri schema:hasPart ?iri . }
+      OPTIONAL { ?iri dcterms:publisher ?publisher . }
+      OPTIONAL { ?iri schema:datePublished ?datePublished . }
+      ${buildLocalizedOptionals("iri", "schema:name", "title", localeOptions)}
+      ${buildLocalizedOptionals("iri", "schema:description", "description", localeOptions)}
+      ${buildLocalizedBind("title", localeOptions)}
+      ${buildLocalizedBind("description", localeOptions)}
+    }`;
+
+  const themesBranch = `
+    {
+      # --- Themes, aggregated per cube ---
+      SELECT
+        ?iri
+        (GROUP_CONCAT(DISTINCT ?themeIri; SEPARATOR="${GROUP_SEPARATOR}") AS ?themeIris)
+        (GROUP_CONCAT(DISTINCT ?themeLabel; SEPARATOR="${GROUP_SEPARATOR}") AS ?themeLabels)
+      WHERE {
+        ${cubeSelection}
+        OPTIONAL {
+          ?iri dcat:theme ?themeIri .
+          GRAPH <https://lindas.admin.ch/sfa/opendataswiss> {
+            ?themeIri a schema:DefinedTerm ;
+              schema:inDefinedTermSet <https://register.ld.admin.ch/opendataswiss/category> .
+            ${buildLocalizedSubQuery("themeIri", "schema:name", "themeLabel", localeOptions)}
+          }
+        }
+      }
+      GROUP BY ?iri
+    }`;
+
+  // With a shared dimension filter (fetchDimensionTermsets), cube termsets
+  // are not fetched; with a cube termset filter, only the filtered ones are.
+  const termsetsBranch =
+    termsetFilters.length && fetchDimensionTermsets
+      ? ""
+      : `
+    {
+      # --- Termsets ---
+      ${cubeSelection}
+      ?termsetIri meta:isUsedIn ?iri .
+      ${termsetFilterValues
+        .map(
+          (termsets) =>
+            `FILTER (?termsetIri IN (${termsets.map(iriToNode).join(", ")}))`
+        )
+        .join("\n")}
+      ${buildLocalizedSubQuery("termsetIri", "schema:name", "termsetLabel", localeOptions)}
+    }`;
+
+  const creatorBranch = `
+    {
+      # --- Creator ---
+      ${cubeSelection}
+      ?iri dcterms:creator|schema:creator ?creatorIri .
+      ${
+        creatorValues.length
+          ? `FILTER (?creatorIri IN (${creatorValues.map(iriToNode).join(", ")}))`
+          : ""
+      }
+      VALUES ?creatorGraph { ${CREATOR_GRAPHS} }
+      GRAPH ?creatorGraph {
+        VALUES ?creatorType { ${CREATOR_TYPES} }
+        ?creatorIri a ?creatorType .
+        ${buildLocalizedOptionals("creatorIri", "schema:name", "creatorLabel", localeOptions)}
+      }
+      OPTIONAL {
+        GRAPH <https://lindas.admin.ch/fch/rvov> {
+          ${buildLocalizedSubQuery(
+            "creatorIri",
+            "schema:alternateName",
+            "creatorAlternateName",
+            localeOptions
+          )}
+        }
+      }
+      ${buildLocalizedBind("creatorLabel", localeOptions)}
+    }`;
+
+  // Add more subtheme termsets here when they are available
+  const subthemesBranch = includeSubthemes
+    ? `
+    {
+      # --- Subthemes ---
+      ${cubeSelection}
+      ?iri schema:about ?subthemeIri .
+      GRAPH <https://lindas.admin.ch/foen/themes> {
+        ?subthemeIri a schema:DefinedTerm ;
+          schema:inDefinedTermSet <https://register.ld.admin.ch/foen/theme> .
+      }
+      ${buildLocalizedOptionals("subthemeIri", "schema:name", "subthemeLabel", localeOptions)}
+      BIND (<https://register.ld.admin.ch/foen/theme> AS ?subthemeTermset)
+      ${buildLocalizedBind("subthemeLabel", localeOptions)}
+    }`
+    : "";
+
+  const temporalDimensionBranches = temporalUnitNodes.map(
+    (unitNode) => `
+    {
+      # --- Temporal dimensions ---
+      ${cubeSelection}
+      ?shape sh:property ?dimension .
+      ?dimension
+        sh:path ?dimensionIri ;
+        cubeMeta:dataKind/time:unitType <${unitNode}> .
+      ${buildLocalizedOptionals("dimension", "schema:name", "dimensionLabel", localeOptions)}
+      BIND (<${unitNode}> AS ?unitType)
+      ${buildLocalizedBind("dimensionLabel", localeOptions)}
+    }`
+  );
+
+  const sharedDimensionBranches = fetchDimensionTermsets
+    ? termsetFilterValues.map(
+        (termsets) => `
+    {
+      # --- Shared dimensions ---
+      ${cubeSelection}
+      ?shape sh:property ?dimension .
+      ?dimension
+        sh:path ?dimensionIri ;
+        a cube:KeyDimension ;
+        sh:in/rdf:first ?value .
+      ?value schema:inDefinedTermSet ?dimensionTermsetIri .
+      FILTER (?dimensionTermsetIri IN (${termsets.map(iriToNode).join(", ")}))
+      ${buildLocalizedOptionals("dimension", "schema:name", "dimensionLabel", localeOptions)}
+      ${buildLocalizedOptionals("dimensionTermsetIri", "schema:name", "dimensionTermsetLabel", localeOptions)}
+      ${buildLocalizedBind("dimensionLabel", localeOptions)}
+      ${buildLocalizedBind("dimensionTermsetLabel", localeOptions)}
+    }`
+      )
+    : [];
+
+  const branches = [
+    coreBranch,
+    themesBranch,
+    termsetsBranch,
+    creatorBranch,
+    subthemesBranch,
+    ...temporalDimensionBranches,
+    ...sharedDimensionBranches,
+  ].filter(truthy);
+
   return `
   ${pragmas}
-  # HOTFIX WRT Stardog v9.2.1 bug see https://control.vshn.net/tickets/sbar-1066
-  #pragma join.bind off
 
   PREFIX cube: <https://cube.link/>
   PREFIX cubeMeta: <https://cube.link/meta/>
@@ -219,261 +505,6 @@ const mkScoresQuery = (
       schema:inDefinedTermSet ?subthemeTermset ;
       schema:name ?subthemeLabel .
   } WHERE {
-    SELECT
-      ?iri
-      ?unversionedIri
-      ?shape
-      (GROUP_CONCAT(DISTINCT ?themeIri; SEPARATOR="${GROUP_SEPARATOR}") as ?themeIris)
-      (GROUP_CONCAT(DISTINCT ?themeLabel; SEPARATOR="${GROUP_SEPARATOR}") as ?themeLabels)
-      ?publisher
-      ?status
-      ?creatorIri
-      ?datePublished
-      ?description
-      ?title
-      ?dimensionIri
-      ?dimensionLabel
-      ?dimensionTermsetIri
-      ?dimensionTermsetLabel
-      ?unitType
-      ?termsetIri
-      ?termsetLabel
-      ?creatorLabel
-      ?creatorAlternateName
-      ?subthemeIri
-      ?subthemeTermset
-      ?subthemeLabel
-    WHERE {
-      ?iri a cube:Cube .
-      OPTIONAL {
-        ?unversionedIri schema:hasPart ?iri .
-      }
-      ${buildLocalizedSubQuery("iri", "schema:name", "title", {
-        locale,
-      })}
-      ${buildLocalizedSubQuery("iri", "schema:description", "description", {
-        locale,
-      })}
-
-      ${filters
-        ?.map((filter) => {
-          if (filter.type === SearchCubeFilterType.TemporalDimension) {
-            const value = filter.value as TimeUnit;
-            const unitNode = unitsToNode.get(value);
-            if (!unitNode) {
-              throw Error(`Invalid temporal unit used ${value}`);
-            }
-
-            return `
-            ?iri cube:observationConstraint ?shape .
-            ?shape sh:property ?dimension .
-            ?dimension
-              sh:path ?dimensionIri ;
-              cubeMeta:dataKind/time:unitType ?unitType ;
-              cubeMeta:dataKind/time:unitType <${unitNode}>.
-            ${buildLocalizedSubQuery(
-              "dimension",
-              "schema:name",
-              "dimensionLabel",
-              {
-                locale,
-              }
-            )}
-          `;
-          } else if (filter.type === SearchCubeFilterType.DataCubeTermset) {
-            if (fetchDimensionTermsets) {
-              const sharedDimensions = filter.value.split(";");
-              return `
-                VALUES (?dimensionTermsetIri) {${sharedDimensions.map((sd) => `(${iriToNode(sd)})`).join(" ")}}
-                ?iri cube:observationConstraint/sh:property ?dimension .
-                ${buildLocalizedSubQuery("dimension", "schema:name", "dimensionLabel", { locale })}
-                ?dimension
-                  sh:path ?dimensionIri ;
-                  a cube:KeyDimension ;
-                  sh:in/rdf:first ?value .
-                ?value schema:inDefinedTermSet ?dimensionTermsetIri .
-                ${buildLocalizedSubQuery("dimensionTermsetIri", "schema:name", "dimensionTermsetLabel", { locale })}
-              `;
-            } else {
-              const termsets = filter.value.split(";");
-              return `
-                VALUES (?termsetIri) {${termsets.map((termset) => `(${iriToNode(termset)})`).join(" ")}}
-                ?termsetIri meta:isUsedIn ?iri .
-                ${buildLocalizedSubQuery("termsetIri", "schema:name", "termsetLabel", { locale })}`;
-            }
-          }
-        })
-        .filter(truthy)
-        .join("\n")}
-
-        ${
-          !filters?.find((f) => f.type === SearchCubeFilterType.DataCubeTermset)
-            ? `
-          OPTIONAL {
-            ?termsetIri meta:isUsedIn ?iri .
-            ${buildLocalizedSubQuery("termsetIri", "schema:name", "termsetLabel", { locale })}
-          }`
-            : ""
-        }
-
-      # Publisher, creator status, datePublished
-      ?iri schema:creativeWorkStatus ?status .
-      OPTIONAL { ?iri dcterms:publisher ?publisher . }
-      OPTIONAL { ?iri schema:datePublished ?datePublished . }
-
-      ${creatorValues.length ? makeInFilter("creatorIri", creatorValues) : ""}
-      OPTIONAL {
-        {
-          ?iri dcterms:creator ?creatorIri .
-        } UNION {
-          ?iri schema:creator ?creatorIri .
-        }
-        VALUES ?creatorGraph {
-          <https://lindas.admin.ch/fch/rvov>
-          <https://lindas.admin.ch/sfa/opendataswiss>
-        }
-        GRAPH ?creatorGraph {
-          VALUES ?creatorType { schema:Organization schema:GovernmentOrganization }
-          ?creatorIri a ?creatorType .
-            ${buildLocalizedSubQuery(
-              "creatorIri",
-              "schema:name",
-              "creatorLabel",
-              { locale }
-            )}
-        }
-        OPTIONAL {
-          GRAPH <https://lindas.admin.ch/fch/rvov> {
-            ${buildLocalizedSubQuery(
-              "creatorIri",
-              "schema:alternateName",
-              "creatorAlternateName",
-              { locale }
-            )}
-          }
-        }
-      }
-
-      OPTIONAL {
-        ?iri dcat:theme ?themeIri .
-        GRAPH <https://lindas.admin.ch/sfa/opendataswiss> {
-          ?themeIri a schema:DefinedTerm ;
-          schema:inDefinedTermSet <https://register.ld.admin.ch/opendataswiss/category> .
-          ${buildLocalizedSubQuery("themeIri", "schema:name", "themeLabel", {
-            locale,
-          })}
-        }
-      }
-
-      ${
-        themeValues.length
-          ? `
-      VALUES ?theme { ${themeValues.map(iriToNode).join(" ")} }
-      ?iri dcat:theme ?theme .
-      `
-          : ""
-      }
-
-      # Add more subtheme termsets here when they are available
-      ${
-        creatorValues.includes(
-          "https://register.ld.admin.ch/opendataswiss/org/bundesamt-fur-umwelt-bafu"
-        )
-          ? `
-      OPTIONAL {
-        ?iri schema:about ?subthemeIri .
-        VALUES (?subthemeGraph ?subthemeTermset) { (<https://lindas.admin.ch/foen/themes> <https://register.ld.admin.ch/foen/theme>) }
-        GRAPH ?subthemeGraph {
-          ?subthemeIri a schema:DefinedTerm ;
-          schema:inDefinedTermSet ?subthemeTermset .
-        }
-        ${buildLocalizedSubQuery(
-          "subthemeIri",
-          "schema:name",
-          "subthemeLabel",
-          { locale }
-        )}
-      }
-      `
-          : ""
-      }
-
-      ${makeVisualizeDatasetFilter({
-        includeDrafts: !!includeDrafts,
-        cubeIriVar: "?iri",
-      })}
-
-      ${
-        query
-          ? `
-      VALUES ?keyword {${query
-        .split(" ")
-        .map((d) => `"${d}"`)
-        .join(" ")}}
-
-      FILTER(
-        CONTAINS(LCASE(?title_de), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?title_fr), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?title_it), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?title_en), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?title_),   LCASE(?keyword)) ||
-
-        CONTAINS(LCASE(?description_de), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?description_fr), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?description_it), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?description_en), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?description_),   LCASE(?keyword)) ||
-
-        CONTAINS(LCASE(?creatorLabel_de), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorLabel_fr), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorLabel_it), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorLabel_en), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorLabel_),   LCASE(?keyword)) ||
-
-        CONTAINS(LCASE(?creatorAlternateName_de), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorAlternateName_fr), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorAlternateName_it), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorAlternateName_en), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?creatorAlternateName_),   LCASE(?keyword)) ||
-
-        CONTAINS(LCASE(?themeLabel_de), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?themeLabel_fr), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?themeLabel_it), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?themeLabel_en), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?themeLabel_),   LCASE(?keyword)) ||
-
-        CONTAINS(LCASE(?subthemeLabel_de), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?subthemeLabel_fr), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?subthemeLabel_it), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?subthemeLabel_en), LCASE(?keyword)) ||
-        CONTAINS(LCASE(?subthemeLabel_),   LCASE(?keyword)) ||
-
-        CONTAINS(LCASE(?publisher), LCASE(?keyword))
-      )`
-          : ""
-      }
-    }
-    GROUP BY
-      ?iri
-      ?unversionedIri
-      ?shape
-      ?publisher
-      ?status
-      ?creatorIri
-      ?datePublished
-      ?description
-      ?title
-      ?dimensionIri
-      ?dimensionLabel
-      ?dimensionTermsetIri
-      ?dimensionTermsetLabel
-      ?unitType
-      ?termsetIri
-      ?termsetLabel
-      ?creatorLabel
-      ?creatorAlternateName
-      ?subthemeIri
-      ?subthemeTermset
-      ?subthemeLabel
+    ${branches.join("\n    UNION")}
   }`;
 };
