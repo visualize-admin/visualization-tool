@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildLocalizedSubQuery } from "./query-utils";
+import { buildLocalizedSubQuery, makeVisualizeDatasetFilter } from "./query-utils";
 
 describe("buildLocalizedSubQuery", () => {
   it("should build a subquery with the given locale", () => {
@@ -35,5 +35,16 @@ describe("buildLocalizedSubQuery", () => {
       }
       BIND(COALESCE(?o_en, ?o_de, ?o_fr, ?o_it, ?o_, ?o_raw) AS ?o)"
     `);
+  });
+});
+
+describe("makeVisualizeDatasetFilter", () => {
+  it("only excludes cubes with an expiry in the past", () => {
+    const filter = makeVisualizeDatasetFilter({ cubeIriVar: "?cube" });
+
+    expect(filter.replace(/\s+/g, " ")).toContain(
+      "FILTER NOT EXISTS { ?cube schema:expires ?expiryDate . " +
+        "FILTER(<http://www.w3.org/2001/XMLSchema#dateTime>(?expiryDate) < NOW()) }"
+    );
   });
 });

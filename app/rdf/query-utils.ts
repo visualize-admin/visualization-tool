@@ -62,5 +62,8 @@ export const makeVisualizeDatasetFilter = (options?: {
         : `${cubeIriVar} schema:creativeWorkStatus <https://ld.admin.ch/vocabulary/CreativeWorkStatus/Published> .`
     }
     ${cubeIriVar} cube:observationConstraint ?shape .
-    FILTER NOT EXISTS { ${cubeIriVar} schema:expires ?expiryDate }`;
+    FILTER NOT EXISTS {
+      ${cubeIriVar} schema:expires ?expiryDate .
+      FILTER(<http://www.w3.org/2001/XMLSchema#dateTime>(?expiryDate) < NOW())
+    }`;
 };
