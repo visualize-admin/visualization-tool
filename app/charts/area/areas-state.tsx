@@ -1,4 +1,4 @@
-import { extent, group, rollup, sum } from "d3-array";
+import { extent, group, sum } from "d3-array";
 import {
   ScaleLinear,
   scaleLinear,
@@ -196,15 +196,36 @@ const useAreasState = (
   ]);
 
   const xKey = fields.x.componentId;
+  const rawChartDataGroupedByX = useMemo(() => {
+    return group(chartData, getXAsString);
+  }, [chartData, getXAsString]);
+
+  const rawChartWideData = useMemo(() => {
+    return getWideData({
+      dataGrouped: rawChartDataGroupedByX,
+      key: xKey,
+      getAxisValue: getY,
+      getSegment,
+      allSegments: segments,
+      imputationType: fields.y.imputationType,
+    });
+  }, [
+    rawChartDataGroupedByX,
+    xKey,
+    getY,
+    getSegment,
+    segments,
+    fields.y.imputationType,
+  ]);
+
   const sumsByX = useMemo(() => {
     return Object.fromEntries(
-      rollup(
-        chartData,
-        (v) => sum(v, (x) => getY(x)),
-        (x) => getXAsString(x)
-      )
+      rawChartWideData.map((row) => [
+        row[xKey] as string,
+        sum(segments, (seg) => (row[seg] as number | undefined) ?? 0),
+      ])
     );
-  }, [chartData, getXAsString, getY]);
+  }, [rawChartWideData, xKey, segments]);
 
   const normalize = calculationType === "percent";
   const chartDataGroupedByX = useMemo(() => {
@@ -221,26 +242,34 @@ const useAreasState = (
       );
     }
 
-    return group(chartData, getXAsString);
-  }, [normalize, chartData, getXAsString, yMeasure.id, getY, sumsByX]);
+    return rawChartDataGroupedByX;
+  }, [
+    normalize,
+    chartData,
+    rawChartDataGroupedByX,
+    getXAsString,
+    yMeasure.id,
+    getY,
+    sumsByX,
+  ]);
 
   const chartWideData = useMemo(() => {
-    return getWideData({
-      dataGrouped: chartDataGroupedByX,
-      key: xKey,
-      getAxisValue: getY,
-      getSegment,
-      allSegments: segments,
-      imputationType: fields.y.imputationType,
+    if (!normalize) {
+      return rawChartWideData;
+    }
+
+    return rawChartWideData.map((row) => {
+      const total = sumsByX[row[xKey] as string];
+      const normalizedRow = { ...row, total: total ? 100 : 0 };
+
+      for (const seg of segments) {
+        const val = row[seg] as number | null | undefined;
+        normalizedRow[seg] = val ? (100 * val) / total : (val ?? 0);
+      }
+
+      return normalizedRow;
     });
-  }, [
-    getSegment,
-    getY,
-    chartDataGroupedByX,
-    segments,
-    xKey,
-    fields.y.imputationType,
-  ]);
+  }, [normalize, rawChartWideData, sumsByX, xKey, segments]);
 
   /** Transform data  */
   const series = useMemo(() => {
